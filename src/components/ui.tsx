@@ -98,7 +98,9 @@ export function Tag({ children, tone = "default" }: { children: ReactNode; tone?
   return <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold", t)}>{children}</span>;
 }
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 40, src }: { name: string; size?: number; src?: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  if (src) return <img src={src} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full border border-line-strong sys:border-brand object-cover" />;
   return (
     <span
       aria-hidden

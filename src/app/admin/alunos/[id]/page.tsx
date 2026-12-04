@@ -2,7 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Pencil, Archive, Trash2, MessageCircle, Dumbbell, RotateCcw } from "lucide-react";
 import { db } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { canAccessStudent, requireStaff } from "@/lib/auth";
+import { avatarUrl, listTrainers } from "@/lib/clients";
+import { FORM_STATUS, formStatus } from "@/lib/onboarding";
+import { ConfirmClient } from "@/app/admin/novos-clientes/confirm-client";
+import { CareCard } from "@/components/care-card";
+import { FormAnswers } from "@/components/form-answers";
 import { logActivity } from "@/lib/activity";
 import { studentStats } from "@/lib/stats";
 import { invoiceStatus } from "@/lib/finance";
@@ -20,6 +25,7 @@ import { wa } from "@/lib/team";
 
 const TABS = [
   ["visao", "Visão geral"],
+  ["formulario", "FORMULÁRIO"],
   ["treinos", "Treinos"],
   ["historico", "Histórico"],
   ["evolucao", "Evolução"],
@@ -34,9 +40,48 @@ export default async function StudentAdmin({ params, searchParams }: { params: P
   const actor = await requireStaff();
   const s = await db.student.findUnique({
     where: { id },
-    include: { user: true, invoices: { where: { status: "OPEN" }, orderBy: { dueDate: "asc" }, take: 1 } },
+    include: { user: true, trainer: { select: { name: true } }, forms: { select: { formKey: true, status: true } }, invoices: { where: { status: "OPEN" }, orderBy: { dueDate: "asc" }, take: 1 } },
   });
   if (!s) notFound();
+  const isAdmin = actor.role === "ADMIN";
+  const pending = s.confirmationStatus === "PENDING";
+  const confirm = (
+    <ConfirmClient studentId={id} name={s.user.name} pending={pending} ready={s.onboardingStatus === "COMPLETED"} trainerName={s.trainer?.name ?? null} isAdmin={isAdmin} trainers={pending && isAdmin ? await listTrainers() : []} />
+  );
+
+  // Sem responsabilidade sobre o cliente: apenas situação e responsável (minimização de dados).
+  if (!(await canAccessStudent(actor, id))) {
+    return (
+      <>
+        <Link href="/admin/novos-clientes" className="mb-4 inline-flex h-10 items-center gap-1.5 text-sm font-semibold text-muted hover:text-fg">
+          <ArrowLeft aria-hidden className="size-4" /> Novos Clientes
+        </Link>
+        <header className="mb-6 flex items-center gap-4">
+          <Avatar name={s.user.name} size={64} src={avatarUrl(s.user)} />
+          <div className="min-w-0">
+            <h1 className="font-display text-3xl font-semibold leading-tight [overflow-wrap:anywhere]">{s.user.name}</h1>
+            <p className="mt-1 text-sm text-muted">Cadastro em {fDateTime(s.createdAt)}</p>
+          </div>
+        </header>
+        <Card className="max-w-xl space-y-4 p-4 sm:p-6">
+          <dl className="space-y-3 text-sm">
+            <div><dt className="text-muted">Situação</dt><dd className="font-semibold">{pending ? "Aguardando confirmação" : "Confirmado"}</dd></div>
+            <div><dt className="text-muted">Personal responsável</dt><dd className="font-semibold">{s.trainer?.name ?? "A definir"}</dd></div>
+            <div><dt className="text-muted">Dados pessoais</dt><dd className="font-semibold">{FORM_STATUS[formStatus(s.forms, "PERSONAL")]}</dd></div>
+            <div><dt className="text-muted">Equipamentos</dt><dd className="font-semibold">{FORM_STATUS[formStatus(s.forms, "EQUIPMENT")]} · progresso geral {s.onboardingProgress}%</dd></div>
+          </dl>
+          {confirm}
+          <p className="text-sm text-subtle">Respostas e acompanhamento ficam restritos ao personal responsável e ao administrador.</p>
+        </Card>
+      </>
+    );
+  }
+  const hasForm = s.forms.some((f) => f.status === "COMPLETED");
+
+  if (tab === "formulario" && hasForm) {
+    const seen = await db.activityLog.findFirst({ where: { actorId: actor.id, studentId: id, action: "form.view", createdAt: { gte: addDays(new Date(), -1) } } });
+    if (!seen) await logActivity({ actorId: actor.id, action: "form.view", entityType: "form", studentId: id, description: `Formulários de ${s.user.name} visualizados por ${actor.name}.` });
+  }
 
   if (tab === "evolucao") {
     const already = await db.activityLog.findFirst({ where: { actorId: actor.id, studentId: id, action: "photo.view", createdAt: { gte: addDays(new Date(), -1) } } });
@@ -53,19 +98,24 @@ export default async function StudentAdmin({ params, searchParams }: { params: P
         <ArrowLeft aria-hidden className="size-4" /> Alunos
       </Link>
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
-        <Avatar name={s.user.name} size={64} />
+        <Avatar name={s.user.name} size={64} src={avatarUrl(s.user)} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-3xl font-semibold leading-none sm:text-4xl">{s.user.name}</h1>
-            {s.status === "INACTIVE" && <Tag>Inativo</Tag>}
+            {pending ? <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold tracking-[0.12em] text-white">NOVO</span> : s.status === "INACTIVE" && <Tag>Inativo</Tag>}
             {inv && <StatusBadge status={invoiceStatus(inv)} />}
           </div>
           <p className="mt-1.5 text-sm text-muted">
             {s.goal === "OUTRO" && s.goalOther ? s.goalOther : GOALS[s.goal]} · desde {fDate(s.startDate)} · {s.user.email}
             {s.user.phone && ` · ${s.user.phone}`}
           </p>
+          <p className="mt-1 text-sm">
+            <span className="text-muted">Responsável: </span>
+            <span className="font-semibold">{s.trainer?.name ?? (pending ? "a definir" : "sem responsável")}</span>
+          </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-start gap-2">
+          {confirm}
           {s.user.phone && (
             <a href={wa(`55${s.user.phone}`, `Olá ${s.user.name.split(" ")[0]}! Aqui é ${actor.name}, da equipe LOW UNITY JTA.`)} target="_blank" rel="noopener noreferrer" className={btn("secondary")} aria-label={`WhatsApp de ${s.user.name}`}>
               <MessageCircle aria-hidden className="size-4" /><span className="sm:hidden lg:inline">WhatsApp</span>
@@ -75,9 +125,10 @@ export default async function StudentAdmin({ params, searchParams }: { params: P
         </div>
       </header>
 
-      <Tabs active={tab} items={TABS.map(([k, l]) => ({ key: k, label: l, href: `${base}?tab=${k}` }))} />
+      <Tabs active={tab} items={TABS.filter(([k]) => k !== "formulario" || hasForm).map(([k, l]) => ({ key: k, label: l, href: `${base}?tab=${k}` }))} />
 
-      {tab === "visao" && <Overview studentId={id} info={s.info} />}
+      {tab === "visao" && <Overview studentId={id} info={s.info} isAdmin={isAdmin} />}
+      {tab === "formulario" && (hasForm ? <FormAnswers studentId={id} fullCpf={isAdmin} /> : <Card className="p-4 text-sm text-muted">Nenhum formulário concluído ainda.</Card>)}
       {tab === "treinos" && <Workouts studentId={id} saved={saved} />}
       {tab === "historico" && <HistoryList studentId={id} hrefBase={`${base}/historico`} />}
       {tab === "evolucao" && <EvolutionView studentId={id} />}
@@ -105,7 +156,7 @@ export default async function StudentAdmin({ params, searchParams }: { params: P
           <Card className="h-fit p-4 sm:p-6">
             <p className="mb-3 font-semibold">Redefinir senha do aluno</p>
             <form action={resetUserPassword.bind(null, s.userId)} className="space-y-3">
-              <Field label="Nova senha" hint="Mínimo de 6 caracteres."><Input name="password" minLength={6} required autoComplete="off" /></Field>
+              <Field label="Nova senha" hint="Mínimo de 8 caracteres, com letras e números."><Input name="password" minLength={8} maxLength={72} required autoComplete="off" /></Field>
               <Button type="submit" variant="secondary">Redefinir</Button>
             </form>
           </Card>
@@ -115,7 +166,7 @@ export default async function StudentAdmin({ params, searchParams }: { params: P
   );
 }
 
-async function Overview({ studentId, info }: { studentId: string; info: string | null }) {
+async function Overview({ studentId, info, isAdmin }: { studentId: string; info: string | null; isAdmin: boolean }) {
   const [stats, notes, activity] = await Promise.all([
     studentStats(studentId),
     db.note.findMany({ where: { studentId }, orderBy: { createdAt: "desc" }, take: 3, include: { author: { select: { name: true } } } }),
@@ -135,6 +186,7 @@ async function Overview({ studentId, info }: { studentId: string; info: string |
           <HistoryList studentId={studentId} hrefBase={`/admin/alunos/${studentId}/historico`} limit={5} />
         </section>
         <div className="space-y-8">
+          <CareCard studentId={studentId} isAdmin={isAdmin} />
           {info && (
             <section>
               <SectionTitle>Informações relevantes</SectionTitle>

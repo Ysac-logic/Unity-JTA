@@ -17,6 +17,9 @@ const daysAgo = (n: number, h = 19) => {
 };
 
 async function main() {
+  if (process.env.NODE_ENV === "production" || process.env.ALLOW_DESTRUCTIVE_SEED !== "1") {
+    throw new Error("Seed bloqueado: apaga TODOS os dados e cria contas de demonstração com senha fraca. Defina ALLOW_DESTRUCTIVE_SEED=1 apenas em ambiente local descartável.");
+  }
   await db.$transaction([
     db.activityLog.deleteMany(), db.notification.deleteMany(), db.payment.deleteMany(), db.invoice.deleteMany(),
     db.subscription.deleteMany(), db.plan.deleteMany(), db.note.deleteMany(), db.message.deleteMany(),

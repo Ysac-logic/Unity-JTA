@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Users, CheckCircle2, CircleDashed, AlertTriangle, Wallet, Clock } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
+import { studentScope } from "@/lib/access";
 import { syncFinanceAlerts, invoiceStatus, PAY_STATUS, type PayStatus } from "@/lib/finance";
 import { addDays, dateOnly, fDate, fDateTime, today } from "@/lib/dates";
 import { brl, METHODS } from "@/lib/labels";
@@ -10,7 +11,8 @@ import { Card, Field, Input, PageHeader, SectionTitle, Select, Stat, StatusBadge
 export const metadata = { title: "Financeiro" };
 
 export default async function FinancePanel({ searchParams }: { searchParams: Promise<{ status?: string; mes?: string; aluno?: string; de?: string; ate?: string; view?: string }> }) {
-  await requireStaff();
+  const viewer = await requireStaff();
+  const scope = studentScope(viewer);
   await syncFinanceAlerts();
   const sp = await searchParams;
   const view = sp.view ?? "mensalidades";
@@ -18,9 +20,10 @@ export default async function FinancePanel({ searchParams }: { searchParams: Pro
 
   const month = sp.mes;
   const [students, invoices, payments] = await Promise.all([
-    db.student.findMany({ where: { status: "ACTIVE" }, include: { user: { select: { name: true } } }, orderBy: { user: { name: "asc" } } }),
+    db.student.findMany({ where: { status: "ACTIVE", AND: [scope] }, include: { user: { select: { name: true } } }, orderBy: { user: { name: "asc" } } }),
     db.invoice.findMany({
       where: {
+        student: scope,
         ...(month && { reference: month }),
         ...(sp.aluno && { studentId: sp.aluno }),
         ...((sp.de || sp.ate) && { dueDate: { ...(sp.de && { gte: dateOnly(sp.de) }), ...(sp.ate && { lte: dateOnly(sp.ate) }) } }),
@@ -29,7 +32,7 @@ export default async function FinancePanel({ searchParams }: { searchParams: Pro
       include: { student: { include: { user: { select: { name: true } } } } },
     }),
     view === "historico"
-      ? db.payment.findMany({ orderBy: { paidAt: "desc" }, take: 100, include: { invoice: { include: { student: { include: { user: { select: { name: true } } } } } }, recordedBy: { select: { name: true } } } })
+      ? db.payment.findMany({ where: { invoice: { student: scope } }, orderBy: { paidAt: "desc" }, take: 100, include: { invoice: { include: { student: { include: { user: { select: { name: true } } } } } }, recordedBy: { select: { name: true } } } })
       : Promise.resolve([]),
   ]);
 
@@ -43,7 +46,7 @@ export default async function FinancePanel({ searchParams }: { searchParams: Pro
   const next7 = withStatus.filter((i) => i.status === "OPEN" && i.dueDate >= ref && i.dueDate <= addDays(ref, 7));
 
   const rows = sp.status ? withStatus.filter((i) => i.st === sp.status) : withStatus.filter((i) => i.st !== "CANCELADO");
-  const months = [...new Set((await db.invoice.findMany({ select: { reference: true }, distinct: ["reference"], orderBy: { reference: "desc" } })).map((r) => r.reference))];
+  const months = [...new Set((await db.invoice.findMany({ where: { student: scope }, select: { reference: true }, distinct: ["reference"], orderBy: { reference: "desc" } })).map((r) => r.reference))];
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `?${p}`;

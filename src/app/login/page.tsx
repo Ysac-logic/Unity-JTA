@@ -32,6 +32,10 @@ export default function LoginPage() {
           <h2 className="font-display text-3xl">Bem-vindo de volta!</h2>
           <p className="mt-2 text-muted">Faça login para continuar sua jornada.</p>
           <LoginForm />
+          <p className="mt-6 text-center text-sm text-muted">
+            Ainda não tem conta? <Link href="/cadastro" className="font-bold uppercase tracking-wider text-brand-text hover:underline">Se cadastrar</Link>
+          </p>
+          {process.env.NODE_ENV !== "production" && (
           <details className="mt-8 rounded-xl border border-line bg-surface-2 p-4 text-sm font-medium text-muted">
             <summary className="cursor-pointer font-semibold text-fg">Contas de demonstração</summary>
             <ul className="mt-3 space-y-1.5 tnum">
@@ -41,6 +45,7 @@ export default function LoginPage() {
               <li className="pt-1">Senha de todas: <span className="font-bold text-fg">123456</span></li>
             </ul>
           </details>
+          )}
         </div>
       </section>
     </main>

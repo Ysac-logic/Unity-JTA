@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LayoutDashboard, Users, Dumbbell, Library, TrendingUp, Wallet, Bell, ScrollText, Settings, Menu, X, LogOut } from "lucide-react";
+import { LayoutDashboard, Users, Dumbbell, Library, TrendingUp, Wallet, Bell, ScrollText, Settings, Menu, X, LogOut, UserCog, Plug, UserPlus, UserCheck } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { Avatar, Brand, cx } from "./ui";
 
 const items = [
   { href: "/admin", label: "Início", Icon: LayoutDashboard, exact: true },
+  { href: "/admin/novos-clientes", label: "Novos Clientes", Icon: UserPlus, badge: "clients" },
+  { href: "/admin/meus-alunos", label: "Meus Alunos", Icon: UserCheck, trainerOnly: true },
   { href: "/admin/alunos", label: "Alunos", Icon: Users },
   { href: "/admin/treinos", label: "Treinos", Icon: Dumbbell },
   { href: "/admin/exercicios", label: "Exercícios", Icon: Library },
@@ -16,16 +18,18 @@ const items = [
   { href: "/admin/financeiro", label: "Financeiro", Icon: Wallet, badge: "late" },
   { href: "/admin/notificacoes", label: "Notificações", Icon: Bell, badge: "notif" },
   { href: "/admin/atividades", label: "Atividades", Icon: ScrollText },
+  { href: "/admin/usuarios", label: "Usuários", Icon: UserCog, adminOnly: true },
+  { href: "/admin/integracoes", label: "Integrações", Icon: Plug, adminOnly: true },
   { href: "/admin/configuracoes", label: "Configurações", Icon: Settings },
 ] as const;
 
-type Counts = { late: number; notif: number };
+type Counts = { late: number; notif: number; clients: number };
 
-function NavList({ counts, onNavigate }: { counts: Counts; onNavigate?: () => void }) {
+function NavList({ counts, isAdmin, onNavigate }: { counts: Counts; isAdmin: boolean; onNavigate?: () => void }) {
   const path = usePathname();
   return (
     <ul className="space-y-0.5">
-      {items.map((it) => {
+      {items.filter((it) => (isAdmin ? !("trainerOnly" in it) : !("adminOnly" in it))).map((it) => {
         const active = "exact" in it ? path === it.href : path.startsWith(it.href);
         const n = "badge" in it ? counts[it.badge] : 0;
         return (
@@ -72,7 +76,7 @@ function UserBox({ name, role }: { name: string; role: string }) {
   );
 }
 
-export function AdminNav({ name, role, counts }: { name: string; role: string; counts: Counts }) {
+export function AdminNav({ name, role, isAdmin, counts }: { name: string; role: string; isAdmin: boolean; counts: Counts }) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
@@ -91,7 +95,7 @@ export function AdminNav({ name, role, counts }: { name: string; role: string; c
         </div>
         <p className="eyebrow px-5 pb-2 pt-2 text-[10px]">Painel da equipe</p>
         <nav aria-label="Painel" className="flex-1 overflow-y-auto px-3">
-          <NavList counts={counts} />
+          <NavList counts={counts} isAdmin={isAdmin} />
         </nav>
         <UserBox name={name} role={role} />
       </aside>
@@ -100,7 +104,7 @@ export function AdminNav({ name, role, counts }: { name: string; role: string; c
         <Link href="/admin"><Brand compact /></Link>
         <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" aria-expanded={open} aria-controls="admin-drawer" className="relative grid size-11 place-items-center rounded-lg text-fg hover:bg-surface-2 cursor-pointer">
           <Menu className="size-6" />
-          {counts.late + counts.notif > 0 && <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-brand" />}
+          {counts.late + counts.notif + counts.clients > 0 && <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-brand" />}
         </button>
       </header>
 
@@ -115,7 +119,7 @@ export function AdminNav({ name, role, counts }: { name: string; role: string; c
               </button>
             </div>
             <nav aria-label="Painel" className="flex-1 overflow-y-auto px-3">
-              <NavList counts={counts} onNavigate={() => setOpen(false)} />
+              <NavList counts={counts} isAdmin={isAdmin} onNavigate={() => setOpen(false)} />
             </nav>
             <UserBox name={name} role={role} />
           </div>

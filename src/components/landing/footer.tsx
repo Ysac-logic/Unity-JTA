@@ -30,7 +30,13 @@ export function Footer() {
         </div>
       </div>
       <div className="mx-auto mt-12 max-w-7xl px-4 sm:px-6 lg:px-10">
-        <p className="border-t border-lu-gray/20 pt-6 font-sans text-xs uppercase tracking-[0.2em] text-lu-gray">{site.footer.copyright}</p>
+        <div className="flex flex-col gap-3 border-t border-lu-gray/20 pt-6 font-sans text-xs uppercase tracking-[0.2em] text-lu-gray sm:flex-row sm:items-center sm:justify-between">
+          <p>{site.footer.copyright}</p>
+          <p className="flex gap-5">
+            <a href="/privacidade" className="hover:text-white">Privacidade</a>
+            <a href="/termos" className="hover:text-white">Termos de uso</a>
+          </p>
+        </div>
       </div>
     </footer>
   );

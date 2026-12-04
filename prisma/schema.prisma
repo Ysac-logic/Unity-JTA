@@ -1,5 +1,5 @@
-// LOW UNITY JTA — uma única equipe, todos os alunos compartilhados.
-// Não existe vínculo aluno → personal. Autoria (createdBy/updatedBy/actor) serve só para histórico.
+// LOW UNITY JTA — cada cliente confirmado tem um personal responsável (Student.trainerId).
+// Só ele e o ADMIN gerenciam o cliente; sem responsável (alunos antigos), toda a equipe gerencia. Regra em src/lib/access.ts.
 
 generator client {
   provider = "prisma-client-js"
@@ -12,16 +12,20 @@ datasource db {
 
 // role: ADMIN | TRAINER | STUDENT
 model User {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   name         String
-  email        String   @unique
+  email        String    @unique
   passwordHash String
   role         String
   phone        String?
+  cpf          String?   @unique
   avatarPath   String?
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  active       Boolean   @default(true)
+  // Incrementado ao trocar senha/desativar: invalida sessões (JWT) anteriores.
+  tokenVersion Int       @default(0)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   student         Student?
   activities      ActivityLog[]
@@ -29,7 +33,13 @@ model User {
   messages        Message[]
   notes           Note[]
   payments        Payment[]
-  workoutsUpdated Workout[]      @relation("WorkoutUpdater")
+  workoutsUpdated Workout[]           @relation("WorkoutUpdater")
+  templates       WorkoutTemplate[]
+  trainees        Student[]           @relation("Trainer")
+  confirmations   Student[]           @relation("Confirmer")
+  assignedFrom    TrainerAssignment[] @relation("AssignFrom")
+  assignedTo      TrainerAssignment[] @relation("AssignTo")
+  assignedBy      TrainerAssignment[] @relation("AssignBy")
 }
 
 // goal: HIPERTROFIA | EMAGRECIMENTO | FORCA | CONDICIONAMENTO | PERFORMANCE | SAUDE | OUTRO
@@ -46,6 +56,20 @@ model Student {
   status    String    @default("ACTIVE")
   createdAt DateTime  @default(now())
 
+  // confirmationStatus: PENDING | CONFIRMED. Padrão CONFIRMED preserva alunos antigos; todo cadastro novo grava PENDING.
+  confirmationStatus    String    @default("CONFIRMED")
+  trainerId             String?
+  trainer               User?     @relation("Trainer", fields: [trainerId], references: [id], onDelete: SetNull)
+  confirmedById         String?
+  confirmedBy           User?     @relation("Confirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  confirmedAt           DateTime?
+  // onboardingStatus: NOT_STARTED | IN_PROGRESS | COMPLETED (independente da confirmação)
+  onboardingStatus      String    @default("NOT_STARTED")
+  onboardingProgress    Int       @default(0)
+  onboardingCompletedAt DateTime?
+
+  forms         FormResponse[]
+  assignments   TrainerAssignment[]
   workouts      Workout[]
   sessions      WorkoutSession[]
   measurements  Measurement[]
@@ -55,6 +79,43 @@ model Student {
   subscriptions Subscription[]
   invoices      Invoice[]
   activities    ActivityLog[]
+
+  @@index([trainerId])
+  @@index([confirmationStatus])
+}
+
+// formKey: PERSONAL | EQUIPMENT · status: IN_PROGRESS | COMPLETED (sem registro = não iniciado) · answers: JSON
+model FormResponse {
+  id          String    @id @default(cuid())
+  studentId   String
+  student     Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  formKey     String
+  status      String    @default("IN_PROGRESS")
+  answers     String    @default("{}")
+  progress    Int       @default(0)
+  version     Int       @default(1)
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([studentId, formKey])
+}
+
+// type: CONFIRM | ASSIGN | TRANSFER. Histórico de auditoria, nunca editado.
+model TrainerAssignment {
+  id            String   @id @default(cuid())
+  studentId     String
+  student       Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type          String
+  fromTrainerId String?
+  fromTrainer   User?    @relation("AssignFrom", fields: [fromTrainerId], references: [id], onDelete: SetNull)
+  toTrainerId   String?
+  toTrainer     User?    @relation("AssignTo", fields: [toTrainerId], references: [id], onDelete: SetNull)
+  byUserId      String?
+  byUser        User?    @relation("AssignBy", fields: [byUserId], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+
+  @@index([studentId, createdAt])
 }
 
 model Exercise {
@@ -75,8 +136,9 @@ model Exercise {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  items   WorkoutExercise[]
-  setLogs SetLog[]
+  items         WorkoutExercise[]
+  setLogs       SetLog[]
+  templateItems TemplateExercise[]
 }
 
 // dayOfWeek: 0 (domingo) … 6 (sábado), opcional
@@ -119,11 +181,11 @@ model WorkoutExercise {
 }
 
 model WorkoutSession {
-  id                 String    @id @default(cuid())
+  id                 String   @id @default(cuid())
   studentId          String
-  student            Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student            Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
   workoutId          String?
-  workout            Workout?  @relation(fields: [workoutId], references: [id], onDelete: SetNull)
+  workout            Workout? @relation(fields: [workoutId], references: [id], onDelete: SetNull)
   workoutName        String
   startedAt          DateTime
   finishedAt         DateTime
@@ -264,6 +326,7 @@ model Invoice {
   method          String?
   notes           String?
   gatewayChargeId String?
+  gatewayUrl      String?
   createdAt       DateTime     @default(now())
   payments        Payment[]
 
@@ -323,4 +386,52 @@ model ActivityLog {
 model Setting {
   key   String @id
   value String
+}
+
+// Registro de chamadas e eventos de integrações externas (Asaas etc.). Somente ADMIN visualiza.
+// service: ASAAS | ... · direction: OUT (chamada) | IN (webhook) · status: OK | ERROR
+model IntegrationLog {
+  id         String   @id @default(cuid())
+  service    String
+  direction  String
+  event      String
+  status     String
+  httpStatus Int?
+  durationMs Int?
+  summary    String?
+  error      String?
+  createdAt  DateTime @default(now())
+
+  @@index([service, createdAt])
+  @@index([status, createdAt])
+}
+
+// Modelo de treino reutilizável. Compartilhado pela equipe (sem vínculo aluno → personal); createdBy só indica a autoria.
+model WorkoutTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  label       String?
+  notes       String?
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items TemplateExercise[]
+}
+
+model TemplateExercise {
+  id          String          @id @default(cuid())
+  templateId  String
+  template    WorkoutTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  exerciseId  String
+  exercise    Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  position    Int             @default(0)
+  sets        Int             @default(3)
+  reps        String          @default("10")
+  loadKg      Float?
+  restSeconds Int             @default(60)
+  notes       String?
+
+  @@index([templateId])
 }

@@ -8,6 +8,7 @@ import { syncFinanceAlerts, invoiceStatus } from "@/lib/finance";
 import { notifyUser } from "@/lib/notify";
 import { addDays, fDate, fRelative, fWeekdayLong, today, WEEKDAYS, ymd } from "@/lib/dates";
 import { brl, kg } from "@/lib/labels";
+import { avatarUrl } from "@/lib/clients";
 import { Avatar, ButtonLink, Card, SectionTitle, Stat, StatusBadge, cx } from "@/components/ui";
 
 export default async function StudentHome() {
@@ -32,6 +33,7 @@ export default async function StudentHome() {
     await notifyUser(user.id, { type: "EVOLUTION", title: "Hora de registrar sua evolução.", body: "Atualize suas medidas e fotos para acompanhar o progresso.", link: "/aluno/evolucao", dedupeKey: `evo:${student.id}:${ymd(new Date()).slice(0, 7)}` });
   }
 
+  const trainer = student.trainerId ? await db.user.findUnique({ where: { id: student.trainerId }, select: { name: true } }) : null;
   const first = user.name.split(" ")[0];
   const w = plan.today;
   const weightDelta = weights.length === 2 ? (weights[0].weightKg ?? 0) - (weights[1].weightKg ?? 0) : null;
@@ -43,12 +45,13 @@ export default async function StudentHome() {
     <div className="space-y-8">
       <section>
         <div className="flex items-center gap-3">
-          <Avatar name={user.name} size={48} />
+          <Avatar name={user.name} size={48} src={avatarUrl(user)} />
           <div className="min-w-0">
             <h1 className="font-display text-2xl leading-tight">Olá, {first}!</h1>
             <p className="text-sm text-muted first-letter:uppercase">{fWeekdayLong(new Date())} · {w ? "pronto para o treino de hoje?" : plan.isRestDay ? "hoje é dia de recuperação." : "sua equipe está preparando seu treino."}</p>
           </div>
         </div>
+        {trainer && <p className="mt-3 text-sm"><span className="text-muted">Seu personal responsável: </span><span className="font-semibold">{trainer.name}</span></p>}
         <div className="card-glow mt-4 rounded-[var(--radius-card)] border border-line p-4">
           <p className="eyebrow">Seu objetivo</p>
           <p className="mt-1 font-display text-lg">{quoteOfDay()}</p>

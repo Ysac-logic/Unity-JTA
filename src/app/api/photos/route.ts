@@ -6,14 +6,26 @@ import { logActivity } from "@/lib/activity";
 import { notifyStaff } from "@/lib/notify";
 import { dateOnly, fDate, today } from "@/lib/dates";
 import { ANGLES } from "@/lib/labels";
+import { hit } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
 
-  const fd = await req.formData();
+  // CSRF: exige que a requisição venha do próprio site.
+  const origin = req.headers.get("origin");
+  if (origin && new URL(origin).host !== req.headers.get("host")) return NextResponse.json({ error: "Origem inválida." }, { status: 403 });
+  if (Number(req.headers.get("content-length") ?? 0) > 14 * 1024 * 1024) return NextResponse.json({ error: "A foto deve ter no máximo 12 MB." }, { status: 413 });
+  if (!hit(`upload:${user.id}`, 30, 60 * 60_000).ok) return NextResponse.json({ error: "Muitos envios. Tente novamente mais tarde." }, { status: 429 });
+
+  let fd: FormData;
+  try {
+    fd = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });
+  }
   const studentId = String(fd.get("studentId") ?? user.student?.id ?? "");
-  if (!studentId || !canAccessStudent(user, studentId)) return NextResponse.json({ error: "Acesso negado." }, { status: 403 });
+  if (!studentId || !(await canAccessStudent(user, studentId))) return NextResponse.json({ error: "Acesso negado." }, { status: 403 });
 
   const angle = String(fd.get("angle") ?? "");
   if (!ANGLES[angle]) return NextResponse.json({ error: "Escolha o ângulo da foto." }, { status: 400 });
@@ -30,6 +42,8 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ id: photo.id });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Falha no envio." }, { status: 400 });
+    // Só repassa mensagens de validação conhecidas (lançadas por savePhotoFile); o resto é genérico.
+    const known = e instanceof Error && /^(Formato|A foto|Não foi possível|Aluno inválido)/.test(e.message);
+    return NextResponse.json({ error: known ? (e as Error).message : "Falha no envio." }, { status: 400 });
   }
 }

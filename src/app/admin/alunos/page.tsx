@@ -5,21 +5,24 @@ import { requireStaff } from "@/lib/auth";
 import { invoiceStatus } from "@/lib/finance";
 import { fRelative } from "@/lib/dates";
 import { GOALS } from "@/lib/labels";
+import { studentScope } from "@/lib/access";
+import { avatarUrl } from "@/lib/clients";
 import { Avatar, ButtonLink, Card, EmptyState, Input, PageHeader, StatusBadge, Tag, cx } from "@/components/ui";
 
 export const metadata = { title: "Alunos" };
 
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
-  await requireStaff();
+  const viewer = await requireStaff();
   const { q = "", status = "ACTIVE" } = await searchParams;
   const students = await db.student.findMany({
     where: {
+      AND: [studentScope(viewer)],
       ...(status !== "ALL" && { status }),
       ...(q && { user: { OR: [{ name: { contains: q } }, { email: { contains: q } }] } }),
     },
     orderBy: { user: { name: "asc" } },
     include: {
-      user: { select: { name: true, email: true } },
+      user: { select: { id: true, name: true, email: true, avatarPath: true } },
       sessions: { orderBy: { finishedAt: "desc" }, take: 1, select: { finishedAt: true } },
       invoices: { where: { status: "OPEN" }, orderBy: { dueDate: "asc" }, take: 1 },
       _count: { select: { workouts: { where: { active: true } } } },
@@ -30,7 +33,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader eyebrow="Base compartilhada" title="Alunos" description={`${students.length} aluno${students.length === 1 ? "" : "s"} · acessíveis pelos três treinadores`} actions={<ButtonLink href="/admin/alunos/novo"><Plus aria-hidden className="size-4" /> Cadastrar aluno</ButtonLink>} />
+      <PageHeader eyebrow="Acompanhamento" title="Alunos" description={`${students.length} aluno${students.length === 1 ? "" : "s"} · ${viewer.role === "ADMIN" ? "todos os confirmados" : "seus e ainda sem responsável"}`} actions={<ButtonLink href="/admin/alunos/novo"><Plus aria-hidden className="size-4" /> Cadastrar aluno</ButtonLink>} />
 
       <form className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center" role="search">
         <div className="relative flex-1">
@@ -59,7 +62,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             return (
               <Link key={s.id} href={`/admin/alunos/${s.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3.5 hover:bg-surface-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_8rem]">
                 <div className="flex min-w-0 items-center gap-3">
-                  <Avatar name={s.user.name} size={40} />
+                  <Avatar name={s.user.name} size={40} src={avatarUrl(s.user)} />
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{s.user.name} {s.status === "INACTIVE" && <Tag>Inativo</Tag>}</p>
                     <p className="truncate text-sm text-muted">{s.user.email}</p>

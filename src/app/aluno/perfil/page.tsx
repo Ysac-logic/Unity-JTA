@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { LogOut, ChevronRight, History, MessageCircle, TrendingUp, Wallet } from "lucide-react";
+import { LogOut, ChevronRight, ClipboardList, History, MessageCircle, TrendingUp, Wallet } from "lucide-react";
 import { requireStudent } from "@/lib/auth";
 import { studentStats } from "@/lib/stats";
 import { fDate } from "@/lib/dates";
 import { GOALS } from "@/lib/labels";
 import { logout } from "@/app/actions/auth";
 import { updateOwnProfile } from "@/app/actions/team";
+import { avatarUrl } from "@/lib/clients";
 import { Avatar, Button, Card, Field, Input, SectionTitle } from "@/components/ui";
 import { PasswordForm } from "@/components/password-form";
 
@@ -20,7 +21,7 @@ export default async function StudentProfile() {
     <div className="space-y-8">
       <section className="flex flex-col items-center gap-3 text-center">
         <span className="rounded-full border-2 border-brand p-1">
-          <Avatar name={user.name} size={88} />
+          <Avatar name={user.name} size={88} src={avatarUrl(user)} />
         </span>
         <div className="min-w-0">
           <h1 className="font-display text-3xl leading-tight">{user.name}</h1>
@@ -44,6 +45,7 @@ export default async function StudentProfile() {
       <nav aria-label="Atalhos">
         <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
           {[
+            ["/aluno/onboarding", "Meus formulários", ClipboardList],
             ["/aluno/historico", "Histórico de treinos", History],
             ["/aluno/evolucao", "Fotos e medidas", TrendingUp],
             ["/aluno/financeiro", "Situação da mensalidade", Wallet],

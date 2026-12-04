@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Users, UserCheck, Dumbbell, Wallet, AlertTriangle, Clock, ChevronRight, Plus, Camera } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
+import { studentScope } from "@/lib/access";
 import { syncFinanceAlerts, invoiceStatus } from "@/lib/finance";
 import { addDays, fDate, fRelative, fDateTime, today } from "@/lib/dates";
 import { ANGLES, brl } from "@/lib/labels";
@@ -13,13 +14,14 @@ export default async function AdminHome() {
   const user = await requireStaff();
   await syncFinanceAlerts();
   const ref = today();
+  const scope = studentScope(user);
 
   const [students, sessions30, openInvoices, activity, photos] = await Promise.all([
-    db.student.findMany({ include: { user: { select: { name: true } }, sessions: { orderBy: { finishedAt: "desc" }, take: 1, select: { finishedAt: true, workoutName: true } } } }),
-    db.workoutSession.count({ where: { finishedAt: { gte: addDays(ref, -30) } } }),
-    db.invoice.findMany({ where: { status: "OPEN", subscription: { status: "ACTIVE" } }, orderBy: { dueDate: "asc" }, include: { student: { include: { user: { select: { name: true } } } } } }),
-    db.activityLog.findMany({ orderBy: { createdAt: "desc" }, take: 8, include: { actor: { select: { name: true } } } }),
-    db.progressPhoto.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { student: { include: { user: { select: { name: true } } } } } }),
+    db.student.findMany({ where: scope, include: { user: { select: { name: true } }, sessions: { orderBy: { finishedAt: "desc" }, take: 1, select: { finishedAt: true, workoutName: true } } } }),
+    db.workoutSession.count({ where: { finishedAt: { gte: addDays(ref, -30) }, student: scope } }),
+    db.invoice.findMany({ where: { status: "OPEN", subscription: { status: "ACTIVE" }, student: scope }, orderBy: { dueDate: "asc" }, include: { student: { include: { user: { select: { name: true } } } } } }),
+    db.activityLog.findMany({ where: user.role === "ADMIN" ? {} : { OR: [{ studentId: null }, { student: scope }] }, orderBy: { createdAt: "desc" }, take: 8, include: { actor: { select: { name: true } } } }),
+    db.progressPhoto.findMany({ where: { student: scope }, orderBy: { createdAt: "desc" }, take: 6, include: { student: { include: { user: { select: { name: true } } } } } }),
   ]);
 
   const active = students.filter((s) => s.status === "ACTIVE");
@@ -33,9 +35,9 @@ export default async function AdminHome() {
   return (
     <>
       <PageHeader
-        eyebrow="Painel compartilhado da equipe"
+        eyebrow="Painel da equipe"
         title={`Bom treino, ${user.name.split(" ")[0]}`}
-        description="Todos os alunos da LOW UNITY JTA, as mesmas informações para os três treinadores."
+        description={user.role === "ADMIN" ? "Visão geral de todos os alunos da LOW UNITY JTA." : "Seus alunos e os que ainda não têm responsável."}
         actions={
           <>
             <ButtonLink href="/admin/alunos/novo" variant="secondary"><Plus aria-hidden className="size-4" /> Aluno</ButtonLink>

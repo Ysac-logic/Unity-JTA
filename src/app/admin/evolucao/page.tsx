@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Camera, Ruler } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
+import { studentScope } from "@/lib/access";
 import { fDate, fRelative } from "@/lib/dates";
 import { ANGLES, kg } from "@/lib/labels";
 import { Card, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
@@ -9,10 +10,11 @@ import { Card, EmptyState, PageHeader, SectionTitle } from "@/components/ui";
 export const metadata = { title: "Evolução" };
 
 export default async function EvolutionFeed() {
-  await requireStaff();
+  const viewer = await requireStaff();
+  const where = { student: studentScope(viewer) };
   const [photos, measures] = await Promise.all([
-    db.progressPhoto.findMany({ orderBy: { createdAt: "desc" }, take: 36, include: { student: { include: { user: { select: { name: true } } } } } }),
-    db.measurement.findMany({ orderBy: { createdAt: "desc" }, take: 15, include: { student: { include: { user: { select: { name: true } } } } } }),
+    db.progressPhoto.findMany({ where, orderBy: { createdAt: "desc" }, take: 36, include: { student: { include: { user: { select: { name: true } } } } } }),
+    db.measurement.findMany({ where, orderBy: { createdAt: "desc" }, take: 15, include: { student: { include: { user: { select: { name: true } } } } } }),
   ]);
 
   const byStudent = new Map<string, typeof photos>();
@@ -20,7 +22,7 @@ export default async function EvolutionFeed() {
 
   return (
     <>
-      <PageHeader eyebrow="Acompanhamento físico" title="Evolução" description="Fotos e medidas enviadas pelos alunos, visíveis para toda a equipe. Privadas para outros alunos." />
+      <PageHeader eyebrow="Acompanhamento físico" title="Evolução" description="Fotos e medidas enviadas pelos alunos, dos alunos sob sua gestão. Privadas para outros alunos." />
       <div className="grid gap-8 lg:grid-cols-[2fr_1fr]">
         <section aria-labelledby="h-ph">
           <SectionTitle id="h-ph">Fotos recentes</SectionTitle>

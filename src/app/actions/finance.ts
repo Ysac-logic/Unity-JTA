@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireStaff, requireStudent } from "@/lib/auth";
+import { canAccessStudent, requireStaff, requireStudent, staffFor } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { notifyStaff, notifyUser } from "@/lib/notify";
 import { registerPayment, reference } from "@/lib/finance";
 import { addMonths, dateOnly, fDate, today } from "@/lib/dates";
 import { brl, METHODS, str, toCents } from "@/lib/labels";
+import { clampNum, oneOf } from "@/lib/security";
+
+const METHOD_KEYS = Object.keys(METHODS);
 
 function refresh(studentId: string) {
   revalidatePath("/admin/financeiro");
@@ -18,11 +21,13 @@ function refresh(studentId: string) {
 export async function recordPayment(_: { error?: string; ok?: boolean } | undefined, fd: FormData) {
   const actor = await requireStaff();
   const invoiceId = String(fd.get("invoiceId") ?? "");
-  const amountCents = toCents(fd.get("amount"));
-  const method = String(fd.get("method") ?? "PIX");
+  const amountCents = clampNum(toCents(fd.get("amount")), 0, 10_000_000) ?? 0;
+  const method = oneOf(fd.get("method"), METHOD_KEYS, "PIX");
   if (!invoiceId) return { error: "Selecione a mensalidade." };
   if (amountCents <= 0) return { error: "Informe um valor válido." };
   const paidAt = str(fd.get("paidAt")) ? dateOnly(String(fd.get("paidAt"))) : today();
+  const target = await db.invoice.findUnique({ where: { id: invoiceId }, select: { studentId: true } });
+  if (!target || !(await canAccessStudent(actor, target.studentId))) return { error: "Você não é o responsável por este aluno." };
 
   const inv = await registerPayment({ invoiceId, amountCents, paidAt, method, notes: str(fd.get("notes")), recordedById: actor.id });
   const student = await db.student.findUniqueOrThrow({ where: { id: inv.studentId }, include: { user: true } });
@@ -33,8 +38,9 @@ export async function recordPayment(_: { error?: string; ok?: boolean } | undefi
 }
 
 /** Aluno avisa a equipe sobre a forma de pagamento escolhida. Nenhum dado de cartão é enviado ao servidor. */
-export async function reportPayment(invoiceId: string, method: "PIX" | "CARTAO" | "BOLETO") {
+export async function reportPayment(invoiceId: string, methodIn: "PIX" | "CARTAO" | "BOLETO") {
   const { user, student } = await requireStudent();
+  const method = oneOf(methodIn, ["PIX", "CARTAO", "BOLETO"] as const, "PIX");
   const inv = await db.invoice.findFirst({ where: { id: invoiceId, studentId: student.id, status: "OPEN" } });
   if (!inv) return { error: "Mensalidade não encontrada." };
   const first = user.name.split(" ")[0];
@@ -55,11 +61,12 @@ export async function reportPayment(invoiceId: string, method: "PIX" | "CARTAO" 
 }
 
 export async function saveSubscription(studentId: string, fd: FormData) {
-  const actor = await requireStaff();
-  const amountCents = toCents(fd.get("amount"));
+  const actor = await staffFor(studentId);
+  if (!actor) return;
+  const amountCents = clampNum(toCents(fd.get("amount")), 0, 10_000_000) ?? 0;
   if (amountCents <= 0) return;
   const nextDue = str(fd.get("nextDueDate")) ? dateOnly(String(fd.get("nextDueDate"))) : addMonths(today(), 1);
-  const method = String(fd.get("method") ?? "PIX");
+  const method = oneOf(fd.get("method"), METHOD_KEYS, "PIX");
   const notes = str(fd.get("notes"));
   const planId = str(fd.get("planId"));
 
@@ -85,7 +92,8 @@ export async function saveSubscription(studentId: string, fd: FormData) {
 }
 
 export async function cancelSubscription(studentId: string) {
-  const actor = await requireStaff();
+  const actor = await staffFor(studentId);
+  if (!actor) return;
   const sub = await db.subscription.findFirst({ where: { studentId, status: "ACTIVE" }, include: { student: { include: { user: true } } } });
   if (!sub) return;
   await db.subscription.update({ where: { id: sub.id }, data: { status: "CANCELED", canceledAt: new Date() } });
@@ -96,6 +104,8 @@ export async function cancelSubscription(studentId: string) {
 
 export async function cancelInvoice(invoiceId: string) {
   const actor = await requireStaff();
+  const target = await db.invoice.findUnique({ where: { id: invoiceId }, select: { studentId: true } });
+  if (!target || !(await canAccessStudent(actor, target.studentId))) return;
   const inv = await db.invoice.update({ where: { id: invoiceId }, data: { status: "CANCELED" }, include: { student: { include: { user: true } } } });
   await logActivity({ actorId: actor.id, action: "invoice.cancel", entityType: "invoice", entityId: invoiceId, studentId: inv.studentId, description: `Mensalidade ${fDate(inv.dueDate)} de ${inv.student.user.name} cancelada por ${actor.name}.` });
   refresh(inv.studentId);

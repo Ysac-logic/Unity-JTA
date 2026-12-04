@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { str } from "@/lib/labels";
+import { safeHttpUrl } from "@/lib/security";
 
 export async function saveExercise(_: { error?: string } | undefined, fd: FormData) {
   const actor = await requireStaff();
@@ -19,10 +20,13 @@ export async function saveExercise(_: { error?: string } | undefined, fd: FormDa
     description: str(fd.get("description")),
     instructions: str(fd.get("instructions")),
     notes: str(fd.get("notes")),
-    imageUrl: str(fd.get("imageUrl")),
-    videoUrl: str(fd.get("videoUrl")),
-    gifUrl: str(fd.get("gifUrl")),
+    imageUrl: safeHttpUrl(str(fd.get("imageUrl"))),
+    videoUrl: safeHttpUrl(str(fd.get("videoUrl"))),
+    gifUrl: safeHttpUrl(str(fd.get("gifUrl"))),
   };
+  for (const f of ["imageUrl", "videoUrl", "gifUrl"] as const) {
+    if (str(fd.get(f)) && !data[f]) return { error: "Use apenas links http(s) válidos." };
+  }
   const ex = id ? await db.exercise.update({ where: { id }, data }) : await db.exercise.create({ data });
   await logActivity({
     actorId: actor.id,

@@ -22,7 +22,7 @@ export default async function Settings() {
       <div className="grid gap-8 lg:grid-cols-2">
         <section aria-labelledby="h-team">
           <SectionTitle id="h-team">Equipe</SectionTitle>
-          <p className="mb-3 text-sm text-muted">Todos os treinadores têm as mesmas permissões e acessam todos os alunos.</p>
+          <p className="mb-3 text-sm text-muted">Cada treinador gerencia os próprios alunos; o administrador acessa todos.</p>
           <Card className="divide-y divide-line">
             {team.map((u) => (
               <div key={u.id} className="flex items-center gap-3 p-4">

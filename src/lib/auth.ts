@@ -2,17 +2,24 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
-import { SESSION_COOKIE, signSession, verifySession, isStaffRole, type Role } from "./session-token";
+import { staffCanManage } from "./access";
+import { SESSION_COOKIE, SESSION_MAX_AGE, signSession, verifySession, isStaffRole, type Role } from "./session-token";
 
-export async function createSession(user: { id: string; role: string; name: string }) {
-  const token = await signSession({ uid: user.id, role: user.role as Role, name: user.name });
+export async function createSession(user: { id: string; role: string; name: string; tokenVersion: number }) {
+  const token = await signSession({ uid: user.id, role: user.role as Role, name: user.name, tv: user.tokenVersion });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: SESSION_MAX_AGE,
   });
+}
+
+/** Revoga todas as sessões do usuário (troca de senha, desativação). Retorna a nova versão. */
+export async function revokeSessions(userId: string) {
+  const u = await db.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } }, select: { tokenVersion: true } });
+  return u.tokenVersion;
 }
 
 export async function destroySession() {
@@ -27,12 +34,12 @@ export async function getCurrentUser() {
   const s = await getSession();
   if (!s) return null;
   const user = await db.user.findUnique({ where: { id: s.uid }, include: { student: true } });
-  return user && user.active ? user : null;
+  return user && user.active && user.tokenVersion === s.tv ? user : null;
 }
 
 export async function requireUser() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?expirada=1");
   return user;
 }
 
@@ -48,16 +55,27 @@ export async function requireAdmin() {
   return user;
 }
 
-export async function requireStudent() {
+/** Cliente ainda não confirmado só acessa o onboarding (allowPending). */
+export async function requireStudent({ allowPending = false } = {}) {
   const user = await requireUser();
   if (user.role !== "STUDENT" || !user.student) redirect("/admin");
+  if (!allowPending && user.student.confirmationStatus === "PENDING") redirect("/aluno/onboarding");
   return { user, student: user.student };
 }
 
-/** Regra central: a equipe acessa todos os alunos; o aluno acessa apenas a si mesmo. */
-export function canAccessStudent(user: { role: string; student?: { id: string } | null }, studentId: string) {
-  if (isStaffRole(user.role)) return true;
+/** Aluno acessa a si mesmo; equipe segue a regra de responsabilidade (src/lib/access.ts). */
+export async function canAccessStudent(user: { id: string; role: string; student?: { id: string } | null }, studentId: string) {
+  if (isStaffRole(user.role)) {
+    const s = await db.student.findUnique({ where: { id: studentId }, select: { confirmationStatus: true, trainerId: true } });
+    return !!s && staffCanManage(user, s);
+  }
   return user.role === "STUDENT" && user.student?.id === studentId;
+}
+
+/** Equipe com permissão sobre o aluno, ou null. */
+export async function staffFor(studentId: string) {
+  const actor = await requireStaff();
+  return (await canAccessStudent(actor, studentId)) ? actor : null;
 }
 
 export { isStaffRole };

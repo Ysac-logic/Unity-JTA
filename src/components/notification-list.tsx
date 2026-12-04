@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Bell, Dumbbell, Wallet, TrendingUp, MessageCircle, CheckCheck } from "lucide-react";
+import { Bell, Dumbbell, Wallet, TrendingUp, MessageCircle, CheckCheck, UserPlus } from "lucide-react";
 import { fDateTime } from "@/lib/dates";
 import { markAllRead } from "@/app/actions/notifications";
 import { Button, EmptyState, cx } from "./ui";
 
-const ICONS = { WORKOUT: Dumbbell, SESSION: Dumbbell, FINANCE: Wallet, EVOLUTION: TrendingUp, MESSAGE: MessageCircle } as const;
+const ICONS = { WORKOUT: Dumbbell, SESSION: Dumbbell, FINANCE: Wallet, EVOLUTION: TrendingUp, MESSAGE: MessageCircle, CLIENT: UserPlus } as const;
 
 type N = { id: string; type: string; title: string; body: string | null; link: string | null; readAt: Date | null; createdAt: Date };
 

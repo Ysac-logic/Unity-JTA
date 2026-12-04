@@ -6,7 +6,8 @@ export async function middleware(req: NextRequest) {
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   const home = (role?: string) => new URL(isStaffRole(role) ? "/admin" : "/aluno", req.url);
 
-  if (pathname === "/login") return session ? NextResponse.redirect(home(session.role)) : NextResponse.next();
+  // ?expirada=1: sessão revogada/desativada (o JWT ainda é válido, mas o banco recusou) — evita loop de redirecionamento.
+  if (pathname === "/login") return session && !req.nextUrl.searchParams.has("expirada") ? NextResponse.redirect(home(session.role)) : NextResponse.next();
   if (!session) return NextResponse.redirect(new URL("/login", req.url));
   if (pathname.startsWith("/admin") && !isStaffRole(session.role)) return NextResponse.redirect(home(session.role));
   if (pathname.startsWith("/aluno") && session.role !== "STUDENT") return NextResponse.redirect(home(session.role));

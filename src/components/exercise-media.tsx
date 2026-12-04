@@ -1,11 +1,14 @@
 import { PlayCircle } from "lucide-react";
+import { safeHttpUrl } from "@/lib/security";
 
 function youtubeId(url: string) {
   const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/);
   return m?.[1] ?? null;
 }
 
-export function ExerciseMedia({ name, imageUrl, videoUrl }: { name: string; imageUrl?: string | null; videoUrl?: string | null }) {
+export function ExerciseMedia({ name, imageUrl: img, videoUrl: vid }: { name: string; imageUrl?: string | null; videoUrl?: string | null }) {
+  const imageUrl = safeHttpUrl(img);
+  const videoUrl = safeHttpUrl(vid);
   const yt = videoUrl ? youtubeId(videoUrl) : null;
   if (yt) {
     return (

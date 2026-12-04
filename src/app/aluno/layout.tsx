@@ -4,9 +4,12 @@ import { db } from "@/lib/db";
 import { requireStudent } from "@/lib/auth";
 import { Brand } from "@/components/ui";
 import { StudentNav } from "@/components/student-nav";
+import { LogOut } from "lucide-react";
+import { logout } from "@/app/actions/auth";
 
 export default async function StudentLayout({ children }: { children: React.ReactNode }) {
-  const { user } = await requireStudent();
+  const { user, student } = await requireStudent({ allowPending: true });
+  const pending = student.confirmationStatus === "PENDING";
   const unread = await db.notification.count({ where: { userId: user.id, readAt: null } });
 
   return (
@@ -16,9 +19,16 @@ export default async function StudentLayout({ children }: { children: React.Reac
       </a>
       <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
-          <Link href="/aluno" aria-label="Início">
+          <Link href={pending ? "/aluno/onboarding" : "/aluno"} aria-label="Início">
             <Brand compact />
           </Link>
+          {pending ? (
+            <form action={logout}>
+              <button type="submit" className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-sm font-semibold text-muted hover:bg-surface-2 hover:text-fg">
+                <LogOut aria-hidden className="size-4" /> Sair
+              </button>
+            </form>
+          ) : (
           <div className="flex items-center gap-1">
             <IconLink href="/aluno/mensagens" label="Falar com os personais" count={0}>
               <MessageCircle className="size-5" />
@@ -27,12 +37,13 @@ export default async function StudentLayout({ children }: { children: React.Reac
               <Bell className="size-5" />
             </IconLink>
           </div>
+          )}
         </div>
       </header>
       <main id="conteudo" className="mx-auto max-w-2xl px-4 pt-5">
         {children}
       </main>
-      <StudentNav />
+      {!pending && <StudentNav />}
     </div>
   );
 }

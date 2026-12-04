@@ -21,7 +21,7 @@ export function NewStudentForm({ plans, start, firstDue }: { plans: { id: string
           <Field label="E-mail (login)" required><Input name="email" type="email" autoComplete="off" required /></Field>
           <Field label="Telefone"><Input name="phone" type="tel" /></Field>
           <Field label="Data de nascimento"><Input name="birthDate" type="date" /></Field>
-          <Field label="Senha inicial" required hint="O aluno pode alterar depois no perfil."><Input name="password" type="text" minLength={6} required autoComplete="off" /></Field>
+          <Field label="Senha inicial" required hint="O aluno pode alterar depois no perfil."><Input name="password" type="text" minLength={8} maxLength={72} required autoComplete="off" /></Field>
           <Field label="Data de início"><Input name="startDate" type="date" defaultValue={start} /></Field>
           <Field label="Objetivo" required>
             <Select name="goal" value={goal} onChange={(e) => setGoal(e.target.value)}>

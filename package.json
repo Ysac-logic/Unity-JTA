@@ -12,7 +12,8 @@
     "setup": "prisma db push && prisma db seed",
     "exercises:fetch": "node prisma/fetch-exercisedb.mjs",
     "exercises:import": "tsx prisma/import-exercises.ts",
-    "exercises:translate": "node prisma/translate-names.mjs"
+    "exercises:translate": "node prisma/translate-names.mjs",
+    "test": "tsx --test tests/*.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -35,7 +36,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "prisma": "^6.10.0",
+    "prisma": "6.19.3",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
@@ -45,5 +46,8 @@
     "@prisma/engines@6.19.3": true,
     "esbuild@0.28.2": true,
     "prisma@6.19.3": true
+  },
+  "overrides": {
+    "effect": "3.22.5"
   }
 }

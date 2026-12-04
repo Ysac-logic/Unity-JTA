@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!user) return new NextResponse("Não autenticado.", { status: 401 });
 
   const photo = await db.progressPhoto.findUnique({ where: { id }, include: { student: { include: { user: true } } } });
-  if (!photo || !canAccessStudent(user, photo.studentId)) return new NextResponse("Não encontrado.", { status: 404 });
+  if (!photo || !(await canAccessStudent(user, photo.studentId))) return new NextResponse("Não encontrado.", { status: 404 });
 
   if (isStaffRole(user.role) && new URL(req.url).searchParams.get("log") === "1") {
     await logActivity({ actorId: user.id, action: "photo.view", entityType: "photo", entityId: id, studentId: photo.studentId, description: `Foto de evolução de ${photo.student.user.name} (${fDate(photo.takenAt)}) visualizada por ${user.name}.` });

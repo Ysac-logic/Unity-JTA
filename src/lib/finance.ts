@@ -45,7 +45,8 @@ export async function registerPayment(input: {
   paidAt: Date;
   method: string;
   notes?: string | null;
-  recordedById: string;
+  recordedById: string | null;
+  gatewayRef?: string | null;
 }) {
   const inv = await db.invoice.findUniqueOrThrow({ where: { id: input.invoiceId }, include: { subscription: { include: { plan: true } } } });
   await db.$transaction(async (tx) => {
@@ -57,6 +58,7 @@ export async function registerPayment(input: {
         method: input.method,
         notes: input.notes,
         recordedById: input.recordedById,
+        gatewayRef: input.gatewayRef,
       },
     });
     await tx.invoice.update({ where: { id: inv.id }, data: { status: "PAID", paidAt: input.paidAt, method: input.method } });

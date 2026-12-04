@@ -16,7 +16,7 @@ export default async function NewStudent() {
       <Link href="/admin/alunos" className="mb-4 inline-flex h-10 items-center gap-1.5 text-sm font-semibold text-muted hover:text-fg">
         <ArrowLeft aria-hidden className="size-4" /> Alunos
       </Link>
-      <PageHeader eyebrow="Novo aluno da equipe" title="Cadastrar aluno" description="O aluno passa a ser acompanhado pelos três treinadores da LOW UNITY JTA." />
+      <PageHeader eyebrow="Novo aluno da equipe" title="Cadastrar aluno" description="O aluno entra em Novos Clientes até preencher os formulários e ser confirmado." />
       <NewStudentForm plans={plans.map((p) => ({ id: p.id, name: p.name, price: p.priceCents / 100 }))} start={ymd(today())} firstDue={ymd(addMonths(today(), 1))} />
     </>
   );

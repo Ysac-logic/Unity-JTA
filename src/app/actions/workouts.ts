@@ -3,18 +3,30 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireStaff } from "@/lib/auth";
+import { canAccessStudent, requireStaff, staffFor } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { notifyUser } from "@/lib/notify";
 import { str } from "@/lib/labels";
 
 export type WorkoutItemInput = { exerciseId: string; sets: number; reps: string; loadKg: number | null; restSeconds: number; notes: string | null };
 
+function cleanItems(items: WorkoutItemInput[]) {
+  return items.map((it, i) => ({
+    exerciseId: it.exerciseId,
+    position: i,
+    sets: Math.min(50, Math.max(1, Math.round(it.sets) || 1)),
+    reps: String(it.reps || "10").slice(0, 20),
+    loadKg: it.loadKg == null || !Number.isFinite(Number(it.loadKg)) ? null : Math.min(2000, Math.max(0, Number(it.loadKg))),
+    restSeconds: Math.min(3600, Math.max(0, Math.round(it.restSeconds) || 0)),
+    notes: it.notes ? String(it.notes).slice(0, 500) : null,
+  }));
+}
+
 export async function saveWorkout(_: { error?: string } | undefined, fd: FormData) {
   const actor = await requireStaff();
   const id = str(fd.get("id"));
   const studentId = String(fd.get("studentId") ?? "");
-  const name = str(fd.get("name"));
+  const name = str(fd.get("name"))?.slice(0, 120);
   const day = str(fd.get("dayOfWeek"));
   let items: WorkoutItemInput[] = [];
   try {
@@ -23,25 +35,20 @@ export async function saveWorkout(_: { error?: string } | undefined, fd: FormDat
     return { error: "Não foi possível ler a lista de exercícios." };
   }
   if (!studentId) return { error: "Selecione o aluno." };
+  if (!(await canAccessStudent(actor, studentId))) return { error: "Você não é o responsável por este aluno." };
+  if (id && !(await db.workout.findFirst({ where: { id, studentId }, select: { id: true } }))) return { error: "Treino não encontrado para este aluno." };
   if (!name) return { error: "Dê um nome ao treino." };
-  if (items.length === 0) return { error: "Adicione pelo menos um exercício." };
+  if (!Array.isArray(items) || items.length === 0) return { error: "Adicione pelo menos um exercício." };
+  if (items.length > 80) return { error: "Máximo de 80 exercícios por treino." };
 
   const data = {
     name,
     label: str(fd.get("label")),
-    dayOfWeek: day == null ? null : Number(day),
+    dayOfWeek: day == null || !Number.isInteger(Number(day)) || Number(day) < 0 || Number(day) > 6 ? null : Number(day),
     notes: str(fd.get("notes")),
     updatedById: actor.id,
   };
-  const rows = items.map((it, i) => ({
-    exerciseId: it.exerciseId,
-    position: i,
-    sets: Math.max(1, Math.round(it.sets) || 1),
-    reps: String(it.reps || "10").slice(0, 20),
-    loadKg: it.loadKg ?? null,
-    restSeconds: Math.max(0, Math.round(it.restSeconds) || 0),
-    notes: it.notes || null,
-  }));
+  const rows = cleanItems(items);
 
   const student = await db.student.findUniqueOrThrow({ where: { id: studentId }, include: { user: true } });
   let workoutId = id;
@@ -64,16 +71,58 @@ export async function saveWorkout(_: { error?: string } | undefined, fd: FormDat
 }
 
 export async function deleteWorkout(id: string) {
-  const actor = await requireStaff();
+  const actor = await staffForWorkout(id);
+  if (!actor) return;
   const w = await db.workout.delete({ where: { id }, include: { student: { include: { user: true } } } });
   await logActivity({ actorId: actor.id, action: "workout.delete", entityType: "workout", entityId: id, studentId: w.studentId, description: `Treino "${w.name}" de ${w.student.user.name} excluído por ${actor.name}.` });
   revalidatePath(`/admin/alunos/${w.studentId}`);
 }
 
 export async function toggleWorkout(id: string) {
-  const actor = await requireStaff();
+  const actor = await staffForWorkout(id);
+  if (!actor) return;
   const w = await db.workout.findUniqueOrThrow({ where: { id }, include: { student: { include: { user: true } } } });
   await db.workout.update({ where: { id }, data: { active: !w.active, updatedById: actor.id } });
   await logActivity({ actorId: actor.id, action: "workout.toggle", entityType: "workout", entityId: id, studentId: w.studentId, description: `Treino "${w.name}" de ${w.student.user.name} ${w.active ? "arquivado" : "reativado"} por ${actor.name}.` });
   revalidatePath(`/admin/alunos/${w.studentId}`);
+}
+
+async function staffForWorkout(id: string) {
+  const w = await db.workout.findUnique({ where: { id }, select: { studentId: true } });
+  return w ? staffFor(w.studentId) : null;
+}
+
+export type TemplateDTO = { id: string; name: string; label: string | null; notes: string | null; author: string | null; canDelete: boolean; items: WorkoutItemInput[] };
+
+/** Modelos compartilhados pela equipe (sem vínculo aluno → personal). */
+export async function saveTemplate(input: { name: string; label?: string | null; notes?: string | null; items: WorkoutItemInput[] }): Promise<{ error: string } | { template: TemplateDTO }> {
+  const actor = await requireStaff();
+  const name = String(input.name ?? "").trim().slice(0, 120);
+  if (!name) return { error: "Dê um nome ao modelo." };
+  if (!Array.isArray(input.items) || input.items.length === 0) return { error: "Adicione pelo menos um exercício antes de criar o modelo." };
+  if (input.items.length > 80) return { error: "Máximo de 80 exercícios por modelo." };
+  const rows = cleanItems(input.items);
+  const ids = [...new Set(rows.map((r) => r.exerciseId))];
+  if ((await db.exercise.count({ where: { id: { in: ids } } })) !== ids.length) return { error: "Há exercícios inválidos na lista." };
+
+  const t = await db.workoutTemplate.create({
+    data: { name, label: input.label?.trim().slice(0, 3) || null, notes: input.notes?.trim().slice(0, 1000) || null, createdById: actor.id, items: { create: rows } },
+    include: { items: { orderBy: { position: "asc" } } },
+  });
+  await logActivity({ actorId: actor.id, action: "template.create", entityType: "template", entityId: t.id, description: `Modelo de treino "${name}" criado por ${actor.name}.` });
+  return { template: toDTO(t, actor.name, true) };
+}
+
+export async function deleteTemplate(id: string) {
+  const actor = await requireStaff();
+  const t = await db.workoutTemplate.findUnique({ where: { id } });
+  if (!t) return { ok: true };
+  if (t.createdById !== actor.id && actor.role !== "ADMIN") return { error: "Só quem criou o modelo (ou o administrador) pode excluí-lo." };
+  await db.workoutTemplate.delete({ where: { id } });
+  await logActivity({ actorId: actor.id, action: "template.delete", entityType: "template", entityId: id, description: `Modelo de treino "${t.name}" excluído por ${actor.name}.` });
+  return { ok: true };
+}
+
+function toDTO(t: { id: string; name: string; label: string | null; notes: string | null; items: { exerciseId: string; sets: number; reps: string; loadKg: number | null; restSeconds: number; notes: string | null }[] }, author: string | null, canDelete: boolean): TemplateDTO {
+  return { id: t.id, name: t.name, label: t.label, notes: t.notes, author, canDelete, items: t.items.map((i) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, loadKg: i.loadKg, restSeconds: i.restSeconds, notes: i.notes })) };
 }
