@@ -33,6 +33,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@prisma/client", "bcryptjs"],
   poweredByHeader: false,
+  // Fotos da landing mudam raramente: cache longo das versões otimizadas reduz CPU (re-otimização) e tráfego.
+  images: { minimumCacheTTL: 60 * 60 * 24 * 30 },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

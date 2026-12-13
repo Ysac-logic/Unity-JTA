@@ -44,8 +44,8 @@ async function main() {
 
   type Item = [string, number, string, number | null, number];
   const SPLITS: Record<string, { label: string; name: string; day: number; items: Item[] }> = {
-    A: { label: "A", name: "Peito + Tríceps", day: 1, items: [["Supino reto com barra", 4, "8-10", 30, 90], ["Supino inclinado com halteres", 3, "10", 14, 75], ["Crucifixo na máquina", 3, "12", 35, 60], ["Tríceps pulley", 3, "12", 20, 60], ["Tríceps francês com halter", 3, "10", 12, 60]] },
-    B: { label: "B", name: "Costas + Bíceps", day: 2, items: [["Puxada frontal", 4, "10", 45, 90], ["Remada curvada com barra", 3, "10", 30, 90], ["Remada baixa no cabo", 3, "12", 40, 60], ["Rosca direta com barra", 3, "10", 20, 60], ["Rosca martelo", 3, "12", 10, 60]] },
+    A: { label: "A", name: "Peito + Tríceps", day: 1, items: [["Supino reto com barra", 4, "8-10", 30, 90], ["Supino inclinado com halteres", 3, "10", 14, 75], ["Voador", 3, "12", 35, 60], ["Tríceps pulley", 3, "12", 20, 60], ["Tríceps francês com halter", 3, "10", 12, 60]] },
+    B: { label: "B", name: "Costas + Bíceps", day: 2, items: [["Puxada frente", 4, "10", 45, 90], ["Remada curvada com barra", 3, "10", 30, 90], ["Remada baixa", 3, "12", 40, 60], ["Rosca direta com barra", 3, "10", 20, 60], ["Rosca martelo", 3, "12", 10, 60]] },
     C: { label: "C", name: "Pernas", day: 4, items: [["Agachamento livre", 4, "8", 50, 120], ["Leg press 45°", 4, "12", 140, 90], ["Cadeira extensora", 3, "12", 40, 60], ["Mesa flexora", 3, "12", 30, 60], ["Panturrilha em pé na máquina", 4, "15", 50, 45]] },
     D: { label: "D", name: "Ombros + Abdômen", day: 5, items: [["Desenvolvimento com halteres", 4, "10", 14, 90], ["Elevação lateral", 3, "12", 8, 60], ["Crucifixo invertido", 3, "12", 6, 60], ["Abdominal", 3, "20", null, 45], ["Prancha com carga", 3, "40s", null, 45]] },
   };

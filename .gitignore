@@ -6,3 +6,9 @@ storage/photos/*
 !storage/photos/.gitkeep
 *.tsbuildinfo
 .impeccable/hook.cache.json
+prisma/backups/
+backups/
+
+# Teste de carga (dados sintéticos gerados localmente)
+tests/load/fixtures.json
+tests/load/results*.json
