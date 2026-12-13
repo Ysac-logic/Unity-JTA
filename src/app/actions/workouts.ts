@@ -12,7 +12,7 @@ export type WorkoutItemInput = { exerciseId: string; sets: number; reps: string;
 
 function cleanItems(items: WorkoutItemInput[]) {
   return items.map((it, i) => ({
-    exerciseId: it.exerciseId,
+    exerciseId: String(it?.exerciseId ?? ""),
     position: i,
     sets: Math.min(50, Math.max(1, Math.round(it.sets) || 1)),
     reps: String(it.reps || "10").slice(0, 20),
@@ -43,12 +43,15 @@ export async function saveWorkout(_: { error?: string } | undefined, fd: FormDat
 
   const data = {
     name,
-    label: str(fd.get("label")),
+    label: str(fd.get("label"))?.slice(0, 3) ?? null,
     dayOfWeek: day == null || !Number.isInteger(Number(day)) || Number(day) < 0 || Number(day) > 6 ? null : Number(day),
-    notes: str(fd.get("notes")),
+    notes: str(fd.get("notes"))?.slice(0, 2000) ?? null,
     updatedById: actor.id,
   };
   const rows = cleanItems(items);
+  // IDs vindos do cliente: confere que todos existem (antes, um ID inválido virava erro 500 de chave estrangeira).
+  const ids = [...new Set(rows.map((r) => String(r.exerciseId)))];
+  if ((await db.exercise.count({ where: { id: { in: ids } } })) !== ids.length) return { error: "Há exercícios inválidos na lista." };
 
   const student = await db.student.findUniqueOrThrow({ where: { id: studentId }, include: { user: true } });
   let workoutId = id;

@@ -30,10 +30,11 @@ export async function POST(req: Request) {
     if ((event === "PAYMENT_RECEIVED" || event === "PAYMENT_CONFIRMED") && pay?.id) {
       const inv = await db.invoice.findFirst({ where: { gatewayChargeId: pay.id }, include: { student: true } });
       if (inv && inv.status === "OPEN") {
-        const paidAt = pay.paymentDate ? dateOnly(pay.paymentDate) : dateOnly(new Date());
-        const amountCents = pay.value ? Math.round(pay.value * 100) : inv.amountCents;
-        await registerPayment({ invoiceId: inv.id, amountCents, paidAt, method: METHOD[pay.billingType ?? ""] ?? "OUTRO", notes: "Confirmado via Asaas", recordedById: null, gatewayRef: pay.id });
-        await notifyUser(inv.student.userId, { type: "FINANCE", title: "Pagamento confirmado.", body: brl(amountCents), link: "/aluno/financeiro" });
+        // Valida o payload antes de gravar (valor/data malformados viravam erro 500 e reenvios em loop).
+        const paidAt = typeof pay.paymentDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(pay.paymentDate) ? dateOnly(pay.paymentDate) : dateOnly(new Date());
+        const amountCents = typeof pay.value === "number" && Number.isFinite(pay.value) && pay.value > 0 && pay.value < 100_000 ? Math.round(pay.value * 100) : inv.amountCents;
+        const res = await registerPayment({ invoiceId: inv.id, amountCents, paidAt, method: METHOD[pay.billingType ?? ""] ?? "OUTRO", notes: "Confirmado via Asaas", recordedById: null, gatewayRef: pay.id });
+        if (res.created) await notifyUser(inv.student.userId, { type: "FINANCE", title: "Pagamento confirmado.", body: brl(amountCents), link: "/aluno/financeiro" });
       }
     }
     await logIntegration({ service: "ASAAS", direction: "IN", event, status: "OK", httpStatus: 200, durationMs: Date.now() - t0, summary: { event, payment: pay?.id } });

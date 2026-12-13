@@ -1,13 +1,14 @@
 "use server";
 
-import bcrypt from "bcryptjs";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { canAccessStudent, createSession, requireAdmin, requireStaff, requireUser, revokeSessions } from "@/lib/auth";
-import { BCRYPT_COST, passwordError } from "@/lib/security";
+import { passwordError } from "@/lib/security";
 import { logActivity } from "@/lib/activity";
 import { hit } from "@/lib/rate-limit";
 import { ROLES, str, toCents } from "@/lib/labels";
+import { isUniqueViolation } from "@/lib/db-errors";
 
 export async function createStaff(_: { error?: string; ok?: boolean } | undefined, fd: FormData) {
   const admin = await requireAdmin();
@@ -19,7 +20,11 @@ export async function createStaff(_: { error?: string; ok?: boolean } | undefine
   const pe = passwordError(password);
   if (pe) return { error: pe };
   if (await db.user.findUnique({ where: { email } })) return { error: "Já existe um usuário com este e-mail." };
-  const u = await db.user.create({ data: { name, email, role, phone: str(fd.get("phone")), passwordHash: await bcrypt.hash(password, BCRYPT_COST) } });
+  const passwordHash = await hashPassword(password);
+  const u = await db.user
+    .create({ data: { name, email, role, phone: str(fd.get("phone"))?.slice(0, 30) ?? null, passwordHash } })
+    .catch((e) => (isUniqueViolation(e) ? null : Promise.reject(e)));
+  if (!u) return { error: "Já existe um usuário com este e-mail." };
   await logActivity({ actorId: admin.id, action: "user.create", entityType: "user", entityId: u.id, description: `${ROLES[role]} ${name} cadastrado por ${admin.name}.` });
   revalidatePath("/admin/configuracoes");
   return { ok: true };
@@ -54,10 +59,10 @@ export async function changePassword(_: { error?: string; ok?: boolean } | undef
   const next = String(fd.get("next") ?? "");
   const rl = hit(`chpwd:${user.id}`, 5, 15 * 60_000);
   if (!rl.ok) return { error: "Muitas tentativas. Aguarde alguns minutos." };
-  if (!(await bcrypt.compare(current, user.passwordHash))) return { error: "Senha atual incorreta." };
+  if (!(await verifyPassword(current, user.passwordHash))) return { error: "Senha atual incorreta." };
   const pe = passwordError(next);
   if (pe) return { error: pe };
-  const tv = await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, BCRYPT_COST), tokenVersion: { increment: 1 } }, select: { tokenVersion: true } });
+  const tv = await db.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(next), tokenVersion: { increment: 1 } }, select: { tokenVersion: true } });
   // Derruba as demais sessões, mas mantém esta ativa com o novo token.
   await createSession({ id: user.id, role: user.role, name: user.name, tokenVersion: tv.tokenVersion });
   await logActivity({ actorId: user.id, action: "auth.password", entityType: "user", entityId: user.id, description: "Senha alterada pelo próprio usuário." });
@@ -78,7 +83,7 @@ export async function resetUserPassword(userId: string, fd: FormData) {
   if (target.student && !(await canAccessStudent(actor, target.student.id))) return;
   const pwd = String(fd.get("password") ?? "");
   if (passwordError(pwd)) return;
-  await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(pwd, BCRYPT_COST) } });
+  await db.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(pwd) } });
   await revokeSessions(userId);
   await logActivity({ actorId: actor.id, action: "user.password", entityType: "user", entityId: userId, description: `Senha de ${target.name} redefinida por ${actor.name}.` });
 }

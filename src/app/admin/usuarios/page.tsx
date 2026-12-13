@@ -3,21 +3,32 @@ import { Trash2, Check, UserCog } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { approveUser, deleteUser, updateUser } from "@/app/actions/users";
-import { Avatar, Button, Card, EmptyState, Field, Input, PageHeader, Tag, btn } from "@/components/ui";
+import { Avatar, Button, Card, EmptyState, Field, Input, PAGE_SIZE, PageHeader, Pager, Tag, btn, pageParam } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { CpfInput } from "@/components/cpf-input";
 import { UserForm } from "./user-form";
 
 export const metadata = { title: "Usuários" };
 
-export default async function UsersPage() {
+export default async function UsersPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   await requireAdmin();
-  const users = await db.user.findMany({ where: { role: "STUDENT" }, orderBy: [{ active: "asc" }, { name: "asc" }] });
-  const pending = users.filter((u) => !u.active).length;
+  const page = pageParam((await searchParams).pagina);
+  // Paginado e sem o hash da senha (antes: todos os alunos, com todas as colunas, em uma única página).
+  const [total, pending, users] = await Promise.all([
+    db.user.count({ where: { role: "STUDENT" } }),
+    db.user.count({ where: { role: "STUDENT", active: false } }),
+    db.user.findMany({
+      where: { role: "STUDENT" },
+      orderBy: [{ active: "asc" }, { name: "asc" }],
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      select: { id: true, name: true, email: true, cpf: true, phone: true, active: true },
+    }),
+  ]);
 
   return (
     <>
-      <PageHeader eyebrow="Somente administrador" title="Usuários" description={`${users.length} aluno${users.length === 1 ? "" : "s"} com acesso à plataforma${pending ? ` · ${pending} aguardando aprovação` : ""}`} />
+      <PageHeader eyebrow="Somente administrador" title="Usuários" description={`${total} aluno${total === 1 ? "" : "s"} com acesso à plataforma${pending ? ` · ${pending} aguardando aprovação` : ""}`} />
 
       <details className="mb-6 rounded-[var(--radius-card)] border border-line bg-surface">
         <summary className="flex h-14 cursor-pointer items-center px-4 font-semibold">Novo usuário</summary>
@@ -71,6 +82,7 @@ export default async function UsersPage() {
           ))}
         </Card>
       )}
+      <Pager page={page} total={total} href={(p) => `?pagina=${p}`} />
     </>
   );
 }

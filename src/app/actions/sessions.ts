@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireStudent } from "@/lib/auth";
 import { notifyStaff, notifyUser } from "@/lib/notify";
 import { clampInt, clampNum } from "@/lib/security";
+import { hit } from "@/lib/rate-limit";
 
 export type SessionPayload = {
   workoutId: string;
@@ -15,6 +16,8 @@ export type SessionPayload = {
 
 export async function finishSession(p: SessionPayload) {
   const { user, student } = await requireStudent();
+  // Limita gravações (cada treino concluído gera sessão, séries e notificações): 30/hora é folgado para uso real.
+  if (!hit(`session:${user.id}`, 30, 60 * 60_000).ok) throw new Error("Muitos treinos registrados em sequência. Aguarde alguns minutos.");
   const workout = await db.workout.findFirst({ where: { id: String(p?.workoutId ?? ""), studentId: student.id }, include: { items: { select: { exerciseId: true } } } });
   if (!workout) throw new Error("Treino não encontrado.");
 

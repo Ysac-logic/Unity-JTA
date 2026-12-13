@@ -38,8 +38,9 @@ export const MEASURES = [
 
 export type MeasureKey = (typeof MEASURES)[number]["key"];
 
-export const brl = (cents: number) =>
-  (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+// Formatador único (toLocaleString com opções recria o formatador a cada chamada).
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+export const brl = (cents: number) => BRL.format(cents / 100);
 
 export const kg = (v?: number | null) => (v == null ? "—" : `${Number.isInteger(v) ? v : v.toFixed(1)} kg`);
 

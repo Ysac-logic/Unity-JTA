@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Users, UserCheck, Dumbbell, Wallet, AlertTriangle, Clock, ChevronRight, Plus, Camera } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
-import { studentScope } from "@/lib/access";
+import { activityScope, studentScope } from "@/lib/access";
+import { withLastSession } from "@/lib/stats";
 import { syncFinanceAlerts, invoiceStatus } from "@/lib/finance";
 import { addDays, fDate, fRelative, fDateTime, today } from "@/lib/dates";
 import { ANGLES, brl } from "@/lib/labels";
@@ -16,14 +17,15 @@ export default async function AdminHome() {
   const ref = today();
   const scope = studentScope(user);
 
-  const [students, sessions30, openInvoices, activity, photos] = await Promise.all([
-    db.student.findMany({ where: scope, include: { user: { select: { name: true } }, sessions: { orderBy: { finishedAt: "desc" }, take: 1, select: { finishedAt: true, workoutName: true } } } }),
+  const [studentRows, sessions30, openInvoices, activity, photos] = await Promise.all([
+    db.student.findMany({ where: scope, select: { id: true, status: true, user: { select: { name: true } } } }),
     db.workoutSession.count({ where: { finishedAt: { gte: addDays(ref, -30) }, student: scope } }),
     db.invoice.findMany({ where: { status: "OPEN", subscription: { status: "ACTIVE" }, student: scope }, orderBy: { dueDate: "asc" }, include: { student: { include: { user: { select: { name: true } } } } } }),
-    db.activityLog.findMany({ where: user.role === "ADMIN" ? {} : { OR: [{ studentId: null }, { student: scope }] }, orderBy: { createdAt: "desc" }, take: 8, include: { actor: { select: { name: true } } } }),
+    db.activityLog.findMany({ where: activityScope(user), orderBy: { createdAt: "desc" }, take: 8, include: { actor: { select: { name: true } } } }),
     db.progressPhoto.findMany({ where: { student: scope }, orderBy: { createdAt: "desc" }, take: 6, include: { student: { include: { user: { select: { name: true } } } } } }),
   ]);
 
+  const students = await withLastSession(studentRows);
   const active = students.filter((s) => s.status === "ACTIVE");
   const recent = active.filter((s) => s.sessions[0] && s.sessions[0].finishedAt >= addDays(ref, -2)).sort((a, b) => b.sessions[0].finishedAt.getTime() - a.sessions[0].finishedAt.getTime());
   const idle = active.filter((s) => !s.sessions[0] || s.sessions[0].finishedAt < addDays(ref, -INACTIVE_DAYS));

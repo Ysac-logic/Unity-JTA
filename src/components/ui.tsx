@@ -194,3 +194,26 @@ export function Progress({ value, label }: { value: number; label: string }) {
     </div>
   );
 }
+
+export const PAGE_SIZE = 50;
+
+/** Página atual (1..n) a partir de ?pagina=, tolerante a valores inválidos. */
+export const pageParam = (v?: string) => Math.max(1, Math.min(10_000, Math.floor(Number(v)) || 1));
+
+/** Paginação simples por links (funciona sem JavaScript). */
+export function Pager({ page, total, href, size = PAGE_SIZE }: { page: number; total: number; href: (page: number) => string; size?: number }) {
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (pages <= 1) return null;
+  const from = (page - 1) * size + 1;
+  const to = Math.min(total, page * size);
+  const off = btn("secondary", "sm", "pointer-events-none opacity-40");
+  return (
+    <nav aria-label="Paginação" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <span className="text-muted tnum">{from}–{to} de {total}</span>
+      <div className="flex gap-2">
+        {page > 1 ? <Link href={href(page - 1)} rel="prev" className={btn("secondary", "sm")}>Anterior</Link> : <span aria-disabled="true" className={off}>Anterior</span>}
+        {page < pages ? <Link href={href(page + 1)} rel="next" className={btn("secondary", "sm")}>Próxima</Link> : <span aria-disabled="true" className={off}>Próxima</span>}
+      </div>
+    </nav>
+  );
+}

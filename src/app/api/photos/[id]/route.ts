@@ -11,7 +11,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Não autenticado.", { status: 401 });
 
-  const photo = await db.progressPhoto.findUnique({ where: { id }, include: { student: { include: { user: true } } } });
+  // Só os campos necessários (antes carregava o usuário inteiro, inclusive o hash da senha).
+  const photo = await db.progressPhoto.findUnique({ where: { id }, select: { studentId: true, takenAt: true, filePath: true, mimeType: true, student: { select: { user: { select: { name: true } } } } } });
   if (!photo || !(await canAccessStudent(user, photo.studentId))) return new NextResponse("Não encontrado.", { status: 404 });
 
   if (isStaffRole(user.role) && new URL(req.url).searchParams.get("log") === "1") {

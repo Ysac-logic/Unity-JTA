@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
-import { studentScope } from "@/lib/access";
+import { activityScope } from "@/lib/access";
 import { fDateTime } from "@/lib/dates";
 import { Avatar, Card, PageHeader, cx } from "@/components/ui";
 
@@ -9,7 +9,7 @@ export const metadata = { title: "Atividades" };
 
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ por?: string }> }) {
   const viewer = await requireStaff();
-  const visible = viewer.role === "ADMIN" ? {} : { OR: [{ studentId: null }, { student: studentScope(viewer) }] };
+  const visible = activityScope(viewer);
   const { por } = await searchParams;
   const [staff, logs] = await Promise.all([
     db.user.findMany({ where: { role: { in: ["ADMIN", "TRAINER"] } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),

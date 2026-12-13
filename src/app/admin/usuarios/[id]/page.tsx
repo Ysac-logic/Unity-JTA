@@ -62,6 +62,7 @@ export default async function UserView({ params }: { params: Promise<{ id: strin
           </div>
         </div>
         {sid && <Link href={`/admin/alunos/${sid}`} className={btn("secondary")}>Ficha do aluno <ExternalLink aria-hidden className="size-4" /></Link>}
+        <a href={`/api/usuarios/${user.id}/exportar`} className={btn("ghost")}>Exportar dados (LGPD)</a>
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

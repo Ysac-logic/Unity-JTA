@@ -1,6 +1,6 @@
 "use server";
 
-import bcrypt from "bcryptjs";
+import { verifyPassword } from "@/lib/password";
 import { redirect } from "next/navigation";
 import { clientIp } from "@/lib/request";
 import { db } from "@/lib/db";
@@ -28,7 +28,7 @@ export async function login(_: { error?: string } | undefined, fd: FormData) {
 
   const user = await db.user.findUnique({ where: { email } });
   // Sempre executa o bcrypt (hash falso se o usuário não existe) para não revelar contas pelo tempo de resposta.
-  const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !user.active || !valid) {
     hit(accKey, MAX_PER_ACCOUNT, WINDOW);
     hit(ipKey, MAX_PER_IP, WINDOW);

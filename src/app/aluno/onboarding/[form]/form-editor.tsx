@@ -141,11 +141,11 @@ function Control({ f, value, error, locked, onChange }: { f: FieldDef; value: st
           {f.options!.map((o) => {
             const on = multi ? list.includes(o.v) : value === o.v;
             return (
-              <label key={o.v} className={cx("relative flex cursor-pointer items-center gap-2 rounded-xl border transition-colors focus-within:outline-2 focus-within:outline-brand-text", art ? "flex-col p-3 text-center" : "min-h-11 px-4", on ? "border-brand-text bg-brand-soft" : "border-line-strong bg-surface-2 hover:border-brand-text/60")}>
+              <label key={o.v} className={cx("relative flex cursor-pointer items-center gap-2 rounded-xl border transition-colors focus-within:outline-2 focus-within:outline-brand-text", art ? "flex-col justify-center p-3 text-center" : "min-h-11 px-4", on ? "border-brand-text bg-brand-soft" : "border-line-strong bg-surface-2 hover:border-brand-text/60")}>
                 <input type={multi ? "checkbox" : "radio"} name={f.id} value={o.v} checked={on} onChange={() => toggle(o.v)} className="sr-only" />
                 {art && <EquipmentArt option={o} />}
                 <span className="text-sm font-semibold leading-tight">{o.l}</span>
-                {on && <Check aria-hidden className={cx("size-4 text-ok", art && "absolute right-2 top-2")} />}
+                {on && <Check aria-hidden className={cx("size-4 text-ok", art && "absolute right-2 top-2 z-10 size-5 rounded-full bg-surface p-0.5")} />}
               </label>
             );
           })}
