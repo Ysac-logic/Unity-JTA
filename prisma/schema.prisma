@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -211,6 +211,7 @@ model SetLog {
   completed    Boolean        @default(true)
 
   @@index([exerciseId])
+  @@index([sessionId])
 }
 
 // custom: JSON [{ "label": "Antebraço", "value": 30, "unit": "cm" }]
@@ -273,6 +274,8 @@ model Note {
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   body      String
   createdAt DateTime @default(now())
+
+  @@index([studentId, createdAt])
 }
 
 model Plan {
@@ -332,6 +335,8 @@ model Invoice {
 
   @@unique([subscriptionId, dueDate])
   @@index([status, dueDate])
+  @@index([studentId, dueDate])
+  @@index([gatewayChargeId])
 }
 
 // method: PIX | CARTAO | TRANSFERENCIA | DINHEIRO | OUTRO
@@ -347,6 +352,8 @@ model Payment {
   recordedBy   User?    @relation(fields: [recordedById], references: [id], onDelete: SetNull)
   gatewayRef   String?
   createdAt    DateTime @default(now())
+
+  @@index([invoiceId])
 }
 
 // audience: USER (userId obrigatório) | STAFF (caixa compartilhada da equipe)
@@ -364,6 +371,7 @@ model Notification {
   createdAt DateTime  @default(now())
 
   @@index([audience, userId, readAt])
+  @@index([userId, readAt])
 }
 
 // Registro de quem fez o quê. Não restringe acesso.
@@ -381,6 +389,7 @@ model ActivityLog {
 
   @@index([createdAt])
   @@index([studentId])
+  @@index([actorId, createdAt])
 }
 
 model Setting {
