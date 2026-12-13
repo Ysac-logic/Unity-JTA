@@ -14,7 +14,7 @@ export default async function ExerciseLibrary({ searchParams }: { searchParams: 
   await requireStaff();
   const { q = "", g = "", arquivados, p } = await searchParams;
   const page = Math.max(1, Number(p) || 1);
-  const where = { active: !arquivados, ...(g && { muscleGroup: g }), ...(q && { OR: [{ name: { contains: q } }, { targetMuscle: { contains: q } }, { equipment: { contains: q } }] }) };
+  const where = { active: !arquivados, ...(g && { muscleGroup: g }), ...(q && { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { targetMuscle: { contains: q, mode: "insensitive" as const } }, { equipment: { contains: q, mode: "insensitive" as const } }] }) };
 
   const [list, total, groups] = await Promise.all([
     db.exercise.findMany({ where, orderBy: [{ name: "asc" }], include: { _count: { select: { items: true } } }, skip: (page - 1) * PER_PAGE, take: PER_PAGE }),

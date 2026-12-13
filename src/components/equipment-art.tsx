@@ -1,4 +1,7 @@
-// Ilustrações vetoriais dos equipamentos (substituíveis por fotos via Option.img).
+"use client";
+
+// Ilustrações vetoriais dos equipamentos; máquinas mostram o GIF do ExerciseDB (Option.gif).
+import { useState } from "react";
 import type { Option } from "@/lib/onboarding";
 
 const plate = (x: number) => `M${x} 16v16M${x + (x < 24 ? 4 : -4)} 19v10`;
@@ -51,6 +54,15 @@ const ART: Record<string, string> = {
 };
 
 export function EquipmentArt({ option, className = "size-12" }: { option: Option; className?: string }) {
+  const [gifFailed, setGifFailed] = useState(false);
+  if (option.gif && !gifFailed) {
+    return (
+      <span className="block aspect-square w-full max-w-32 overflow-hidden rounded-lg bg-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`https://static.exercisedb.dev/media/${option.gif}.gif`} alt="" loading="lazy" decoding="async" width={128} height={128} onError={() => setGifFailed(true)} className="size-full object-contain" />
+      </span>
+    );
+  }
   // eslint-disable-next-line @next/next/no-img-element
   if (option.img) return <img src={option.img} alt="" loading="lazy" className={`${className} rounded-lg object-cover`} />;
   if (!option.art) return null;

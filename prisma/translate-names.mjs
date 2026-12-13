@@ -1,5 +1,6 @@
 // Gera prisma/data/exercise-names-pt.json (exerciseId -> nome em português) a partir do catálogo ExerciseDB.
 // Uso: node prisma/translate-names.mjs   (depois: npm run exercises:import)
+// Atenção: prisma/data/exercise-names-pt.json foi revisado à mão com nomes populares; rodar este script sobrescreve a revisão.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const catalog = JSON.parse(readFileSync(new URL("./data/exercisedb.json", import.meta.url), "utf8"));

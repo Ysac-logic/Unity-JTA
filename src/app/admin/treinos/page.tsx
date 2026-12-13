@@ -12,7 +12,7 @@ export default async function AllWorkouts({ searchParams }: { searchParams: Prom
   const viewer = await requireStaff();
   const { q = "" } = await searchParams;
   const workouts = await db.workout.findMany({
-    where: { active: true, student: { status: "ACTIVE", AND: [studentScope(viewer)] }, ...(q && { OR: [{ name: { contains: q } }, { student: { user: { name: { contains: q } } } }] }) },
+    where: { active: true, student: { status: "ACTIVE", AND: [studentScope(viewer)] }, ...(q && { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { student: { user: { name: { contains: q, mode: "insensitive" as const } } } }] }) },
     orderBy: { updatedAt: "desc" },
     include: { student: { include: { user: { select: { name: true } } } }, updatedBy: { select: { name: true } }, _count: { select: { items: true, sessions: true } } },
     take: 200,
