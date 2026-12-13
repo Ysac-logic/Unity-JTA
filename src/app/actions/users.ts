@@ -1,11 +1,11 @@
 "use server";
 
-import bcrypt from "bcryptjs";
+import { hashPassword } from "@/lib/password";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { createSession, requireAdmin, revokeSessions } from "@/lib/auth";
-import { BCRYPT_COST, passwordError } from "@/lib/security";
+import { passwordError } from "@/lib/security";
 import { hit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
 import { logActivity } from "@/lib/activity";
@@ -13,6 +13,7 @@ import { deletePhotoFile } from "@/lib/photos";
 import { str } from "@/lib/labels";
 import { isValidCpf, onlyDigits } from "@/lib/cpf";
 import { announceNewClient, bumpRev } from "@/lib/clients";
+import { isUniqueViolation } from "@/lib/db-errors";
 
 type State = { error?: string; ok?: boolean } | undefined;
 
@@ -50,14 +51,22 @@ export async function registerStudent(_: State, fd: FormData): Promise<State> {
   // Com login automático é preciso avisar que a conta existe; o limite por IP acima contém sondagens.
   const exists = await db.user.findFirst({ where: { OR: [{ email }, { cpf }] }, select: { id: true } });
   if (exists) return { error: "Já existe uma conta com este e-mail ou CPF. Use a opção Entrar." };
-  const created = await db.student.create({
-    data: {
-      status: "INACTIVE",
-      confirmationStatus: "PENDING",
-      user: { create: { name, email, phone, cpf, role: "STUDENT", lastLoginAt: new Date(), passwordHash: await bcrypt.hash(password, BCRYPT_COST) } },
-    },
-    include: { user: true },
-  });
+  const passwordHash = await hashPassword(password);
+  let created;
+  try {
+    created = await db.student.create({
+      data: {
+        status: "INACTIVE",
+        confirmationStatus: "PENDING",
+        user: { create: { name, email, phone, cpf, role: "STUDENT", lastLoginAt: new Date(), passwordHash } },
+      },
+      include: { user: true },
+    });
+  } catch (e) {
+    // Dois envios simultâneos com o mesmo e-mail/CPF: a chave única do banco decide; o perdedor recebe a mesma mensagem.
+    if (isUniqueViolation(e)) return { error: "Já existe uma conta com este e-mail ou CPF. Use a opção Entrar." };
+    throw e;
+  }
   await announceNewClient(created.id);
   await createSession(created.user);
   await logActivity({ actorId: created.userId, action: "auth.register", entityType: "user", entityId: created.userId, studentId: created.id, description: "Cadastro realizado com login automático." });
@@ -73,9 +82,11 @@ export async function createUser(_: State, fd: FormData): Promise<State> {
   const pe = passwordError(password);
   if (pe) return { error: pe };
   if (await db.user.findUnique({ where: { email } })) return { error: "Já existe um usuário com este e-mail." };
-  const s = await db.student.create({
-    data: { status: "INACTIVE", confirmationStatus: "PENDING", user: { create: { name, email, phone, cpf, role: "STUDENT", passwordHash: await bcrypt.hash(password, BCRYPT_COST) } } },
-  });
+  const passwordHash = await hashPassword(password);
+  const s = await db.student
+    .create({ data: { status: "INACTIVE", confirmationStatus: "PENDING", user: { create: { name, email, phone, cpf, role: "STUDENT", passwordHash } } } })
+    .catch((e) => (isUniqueViolation(e) ? null : Promise.reject(e)));
+  if (!s) return { error: "Já existe um usuário com este e-mail ou CPF." };
   await announceNewClient(s.id);
   await logActivity({ actorId: admin.id, action: "user.create", entityType: "student", entityId: s.id, studentId: s.id, description: `Aluno ${name} cadastrado por ${admin.name}.` });
   revalidatePath("/admin/usuarios");
@@ -93,14 +104,17 @@ export async function updateUser(userId: string, fd: FormData) {
   const active = fd.get("active") === "on";
   const newPwd = password ? passwordError(password) : null;
   if (newPwd) return;
-  await db.user.update({
-    where: { id: userId },
-    data: {
-      name, email, phone, cpf, active,
-      ...(password && { passwordHash: await bcrypt.hash(password, BCRYPT_COST) }),
-      student: { update: { status: active && target.student.confirmationStatus === "CONFIRMED" ? "ACTIVE" : "INACTIVE" } },
-    },
-  });
+  const saved = await db.user
+    .update({
+      where: { id: userId },
+      data: {
+        name, email, phone, cpf, active,
+        ...(password && { passwordHash: await hashPassword(password) }),
+        student: { update: { status: active && target.student.confirmationStatus === "CONFIRMED" ? "ACTIVE" : "INACTIVE" } },
+      },
+    })
+    .catch((e) => (isUniqueViolation(e) ? null : Promise.reject(e)));
+  if (!saved) return;
   await bumpRev();
   if (password || !active) await revokeSessions(userId);
   await logActivity({ actorId: admin.id, action: "user.update", entityType: "student", entityId: target.student.id, studentId: target.student.id, description: `Usuário ${name} editado por ${admin.name}.` });

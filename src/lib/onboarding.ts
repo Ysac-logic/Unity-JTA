@@ -7,7 +7,7 @@ export type FormStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
 export type Answers = Record<string, string | string[]>;
 
 /** img (opcional) substitui a ilustração vetorial por uma foto em /public. */
-export type Option = { v: string; l: string; art?: string; img?: string };
+export type Option = { v: string; l: string; art?: string; img?: string; gif?: string };
 export type FieldDef = {
   id: string;
   label: string;
@@ -101,7 +101,7 @@ function personalForm(plans: string[]): FormDef {
   };
 }
 
-const eq = (v: string, l: string, art: string): Option => ({ v, l, art });
+const eq = (v: string, l: string, art: string, gif?: string): Option => (gif ? { v, l, art, gif } : { v, l, art });
 const group = (id: string, title: string, options: Option[]): SectionDef => ({ title, fields: [{ id, label: `Equipamentos para ${title.toLowerCase()}`, type: "multi", options, wide: true }] });
 
 function equipmentForm(): FormDef {
@@ -113,15 +113,15 @@ function equipmentForm(): FormDef {
     version: 1,
     sections: [
       { title: "Local de treino", fields: [{ id: "place", label: "Onde você vai treinar?", type: "multi", required: true, options: opts("Academia", "Casa", "Condomínio", "Ar livre"), wide: true }] },
-      group("chest", "Peito", [eq("supino-maquina", "Supino na máquina", "press"), eq("peck-deck", "Peck deck / voador", "peckdeck"), eq("crossover", "Crossover", "crossover"), eq("supino-suporte", "Suporte de supino", "benchrack")]),
-      group("back", "Costas", [eq("puxada-alta", "Puxada alta (pulley)", "cable"), eq("remada-baixa", "Remada baixa", "row"), eq("remada-maquina", "Remada na máquina", "rowmachine"), eq("barra-fixa", "Barra fixa", "pullup"), eq("graviton", "Graviton", "graviton")]),
-      group("shoulders", "Ombros", [eq("desenvolvimento-maquina", "Desenvolvimento na máquina", "shoulderpress"), eq("elevacao-maquina", "Elevação lateral na máquina", "lateral")]),
-      group("arms", "Braços", [eq("banco-scott", "Banco Scott", "scott"), eq("polia-triceps", "Polia para tríceps", "cable"), eq("rosca-maquina", "Rosca na máquina", "curlmachine")]),
-      group("quads", "Quadríceps", [eq("leg-press", "Leg press", "legpress"), eq("extensora", "Cadeira extensora", "legmachine"), eq("smith", "Smith", "rack"), eq("hack", "Hack", "hack"), eq("gaiola", "Gaiola de agachamento", "cage")]),
-      group("hamsGlutes", "Posterior e glúteos", [eq("mesa-flexora", "Mesa flexora", "lyingcurl"), eq("cadeira-flexora", "Cadeira flexora", "legmachine"), eq("gluteo-maquina", "Máquina de glúteos", "glute"), eq("abdutora", "Cadeira abdutora", "abductor"), eq("adutora", "Cadeira adutora", "adductor")]),
-      group("calves", "Panturrilha", [eq("panturrilha-pe", "Panturrilha em pé", "calf"), eq("panturrilha-sentado", "Panturrilha sentado", "seatedcalf")]),
-      group("core", "Abdômen", [eq("abdominal-maquina", "Máquina abdominal", "abmachine"), eq("roda", "Roda abdominal", "wheel"), eq("colchonete", "Colchonete", "mat")]),
-      group("cardio", "Cardio", [eq("esteira", "Esteira", "treadmill"), eq("bicicleta", "Bicicleta ergométrica", "bike"), eq("eliptico", "Elíptico", "elliptical"), eq("escada", "Simulador de escada", "stairs"), eq("corda", "Corda de pular", "rope")]),
+      group("chest", "Peito", [eq("supino-maquina", "Supino na máquina", "press", "DOoWcnA"), eq("peck-deck", "Peck deck / voador", "peckdeck", "v3xmPAR"), eq("crossover", "Crossover", "crossover", "0CXGHya"), eq("supino-suporte", "Suporte de supino", "benchrack", "EIeI8Vf")]),
+      group("back", "Costas", [eq("puxada-alta", "Puxada alta (pulley)", "cable", "eYnzaCm"), eq("remada-baixa", "Remada baixa", "row", "fUBheHs"), eq("remada-maquina", "Remada na máquina", "rowmachine", "7I6LNUG"), eq("barra-fixa", "Barra fixa", "pullup", "lBDjFxJ"), eq("graviton", "Graviton", "graviton", "MaMuGH6")]),
+      group("shoulders", "Ombros", [eq("desenvolvimento-maquina", "Desenvolvimento na máquina", "shoulderpress", "67n3r98"), eq("elevacao-maquina", "Elevação lateral na máquina", "lateral", "dRTfGZT")]),
+      group("arms", "Braços", [eq("banco-scott", "Banco Scott", "scott", "qOgPVf6"), eq("polia-triceps", "Polia para tríceps", "cable", "3ZflifB"), eq("rosca-maquina", "Rosca na máquina", "curlmachine", "q6y3OhV")]),
+      group("quads", "Quadríceps", [eq("leg-press", "Leg press", "legpress", "10Z2DXU"), eq("extensora", "Cadeira extensora", "legmachine", "my33uHU"), eq("smith", "Smith", "rack", "jFtipLl"), eq("hack", "Hack", "hack", "Qa55kX1"), eq("gaiola", "Gaiola de agachamento", "cage", "qXTaZnJ")]),
+      group("hamsGlutes", "Posterior e glúteos", [eq("mesa-flexora", "Mesa flexora", "lyingcurl", "17lJ1kr"), eq("cadeira-flexora", "Cadeira flexora", "legmachine", "Zg3XY7P"), eq("gluteo-maquina", "Máquina de glúteos", "glute", "OPqShYN"), eq("abdutora", "Cadeira abdutora", "abductor", "CHpahtl"), eq("adutora", "Cadeira adutora", "adductor", "oHsrypV")]),
+      group("calves", "Panturrilha", [eq("panturrilha-pe", "Panturrilha em pé", "calf", "ykUOVze"), eq("panturrilha-sentado", "Panturrilha sentado", "seatedcalf", "bOOdeyc")]),
+      group("core", "Abdômen", [eq("abdominal-maquina", "Máquina abdominal", "abmachine", "eXFXCY0"), eq("roda", "Roda abdominal", "wheel"), eq("colchonete", "Colchonete", "mat")]),
+      group("cardio", "Cardio", [eq("esteira", "Esteira", "treadmill", "rjiM4L3"), eq("bicicleta", "Bicicleta ergométrica", "bike", "a8VDgLw"), eq("eliptico", "Elíptico", "elliptical", "rjtuP6X"), eq("escada", "Simulador de escada", "stairs", "j9Q5crt"), eq("corda", "Corda de pular", "rope")]),
       group("accessories", "Acessórios", [eq("elastico", "Elásticos", "band"), eq("kettlebell", "Kettlebell", "kettlebell"), eq("trx", "Fita de suspensão (TRX)", "trx"), eq("bola", "Bola suíça", "ball")]),
       {
         title: "Halteres",

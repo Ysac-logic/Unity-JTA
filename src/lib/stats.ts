@@ -1,6 +1,25 @@
 import { db } from "./db";
 import { addDays, today, weekStart } from "./dates";
 
+export type LastSession = { studentId: string; finishedAt: Date; workoutName: string };
+
+/** Último treino de cada aluno em UMA consulta (DISTINCT ON + índice studentId/finishedAt).
+ * Substitui include { sessions: { take: 1 } }, que no Prisma carrega TODO o histórico e corta em memória. */
+export async function lastSessions(studentIds: string[]): Promise<Map<string, LastSession>> {
+  if (!studentIds.length) return new Map();
+  const rows = await db.$queryRaw<LastSession[]>`
+    SELECT DISTINCT ON ("studentId") "studentId", "finishedAt", "workoutName"
+    FROM "WorkoutSession" WHERE "studentId" = ANY(${studentIds}::text[])
+    ORDER BY "studentId", "finishedAt" DESC`;
+  return new Map(rows.map((r) => [r.studentId, r]));
+}
+
+/** Anexa sessions: [último treino] (ou []) mantendo o formato usado pelas páginas. */
+export async function withLastSession<T extends { id: string }>(students: T[]) {
+  const last = await lastSessions(students.map((s) => s.id));
+  return students.map((s) => ({ ...s, sessions: last.has(s.id) ? [last.get(s.id)!] : [] }));
+}
+
 export type Badge = { id: string; title: string; description: string; earned: boolean };
 
 /** Indicadores de constância e conquistas do aluno, derivados do histórico. */

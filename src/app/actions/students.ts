@@ -1,15 +1,16 @@
 "use server";
 
-import bcrypt from "bcryptjs";
+import { hashPassword } from "@/lib/password";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireStaff, staffFor } from "@/lib/auth";
 import { announceNewClient } from "@/lib/clients";
-import { BCRYPT_COST, clampNum, oneOf, passwordError } from "@/lib/security";
+import { clampNum, oneOf, passwordError } from "@/lib/security";
 import { logActivity } from "@/lib/activity";
 import { addMonths, dateOnly, today } from "@/lib/dates";
 import { GOALS, METHODS, str, toCents } from "@/lib/labels";
+import { isUniqueViolation } from "@/lib/db-errors";
 
 const GOAL_KEYS = Object.keys(GOALS);
 const METHOD_KEYS = Object.keys(METHODS);
@@ -31,6 +32,7 @@ export async function createStudent(_: { error?: string } | undefined, fd: FormD
   const firstDue = str(fd.get("firstDueDate")) ? dateOnly(String(fd.get("firstDueDate"))) : addMonths(startDate, 1);
   const planId = str(fd.get("planId"));
 
+  const passwordHash = await hashPassword(password);
   const student = await db.student.create({
     data: {
       goal: oneOf(fd.get("goal"), GOAL_KEYS, "HIPERTROFIA"),
@@ -40,9 +42,10 @@ export async function createStudent(_: { error?: string } | undefined, fd: FormD
       status: "INACTIVE",
       confirmationStatus: "PENDING",
       info: str(fd.get("info"))?.slice(0, 2000) ?? null,
-      user: { create: { name, email, phone: str(fd.get("phone"))?.slice(0, 30) ?? null, role: "STUDENT", passwordHash: await bcrypt.hash(password, BCRYPT_COST) } },
+      user: { create: { name, email, phone: str(fd.get("phone"))?.slice(0, 30) ?? null, role: "STUDENT", passwordHash } },
     },
-  });
+  }).catch((e) => (isUniqueViolation(e) ? null : Promise.reject(e)));
+  if (!student) return { error: "Já existe um usuário com este e-mail." };
 
   if (amountCents > 0) {
     const sub = await db.subscription.create({

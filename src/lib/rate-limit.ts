@@ -1,7 +1,9 @@
 // Limitador em memória (janela fixa). Adequado a uma instância única; use Redis se escalar horizontalmente.
 
 type Entry = { count: number; resetAt: number };
-const store = new Map<string, Entry>();
+// Em globalThis: o Next pode carregar este módulo em mais de uma camada; um único Map evita limites "duplicados".
+const g = globalThis as unknown as { __rateLimit?: Map<string, Entry> };
+const store = (g.__rateLimit ??= new Map<string, Entry>());
 
 export function hit(key: string, limit: number, windowMs: number, now = Date.now()) {
   if (store.size > 5000) for (const [k, e] of store) if (e.resetAt <= now) store.delete(k);

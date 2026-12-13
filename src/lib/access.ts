@@ -18,6 +18,19 @@ export function studentScope(viewer: Viewer): Prisma.StudentWhereInput {
   return { id: "__none__" };
 }
 
+/** Histórico visível: ADMIN vê tudo. TRAINER vê o que envolve seus alunos e eventos gerais da equipe,
+ * mas não eventos de conta (auth.* / user.*: logins, falhas de login, senhas, exclusões) de outras pessoas. */
+export function activityScope(viewer: Viewer): Prisma.ActivityLogWhereInput {
+  if (viewer.role === "ADMIN") return {};
+  return {
+    OR: [
+      { student: studentScope(viewer) },
+      { studentId: null, actorId: viewer.id },
+      { studentId: null, NOT: [{ action: { startsWith: "auth." } }, { action: { startsWith: "user." } }] },
+    ],
+  };
+}
+
 /** Notificações visíveis para um membro da equipe: caixa compartilhada + as endereçadas a ele. */
 export const staffInbox = (userId: string): Prisma.NotificationWhereInput => ({ OR: [{ audience: "STAFF" }, { audience: "USER", userId }] });
 

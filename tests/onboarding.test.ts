@@ -1,16 +1,18 @@
-// Fluxo real contra um SQLite temporário (o banco de desenvolvimento não é tocado).
+// Fluxo real contra um schema PostgreSQL temporário (TEST_DATABASE_URL); o banco principal não é tocado.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { staffCanManage, studentScope, maskCpf, maskPhone } from "../src/lib/access";
 import { getForm, summarize, validate, sanitize, type Answers } from "../src/lib/onboarding";
 
-const dir = mkdtempSync(path.join(tmpdir(), "luj-"));
-const url = `file:${path.join(dir, "test.db").replaceAll("\\", "/")}`;
+const base = process.env.TEST_DATABASE_URL;
+if (!base) throw new Error("Defina TEST_DATABASE_URL (PostgreSQL de teste) para rodar estes testes.");
+const schema = `test_${randomBytes(4).toString("hex")}`;
+const testUrl = new URL(base);
+testUrl.searchParams.set("schema", schema);
+const url = testUrl.toString();
 process.env.DATABASE_URL = url;
 
 let db: PrismaClient;
@@ -45,8 +47,8 @@ before(async () => {
 });
 
 after(async () => {
+  await db?.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
   await db?.$disconnect();
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 test("1-3: cadastro aparece na central, no topo, como pendente, e muda a revisão", async () => {

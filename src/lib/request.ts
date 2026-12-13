@@ -1,8 +1,8 @@
 import "server-only";
 import { headers } from "next/headers";
+import { ipFromHeaders } from "./client-ip";
 
-/** IP do cliente. Atrás de proxy confiável (ex.: Railway/Vercel), x-forwarded-for é definido pelo proxy. */
+/** IP do cliente para rate limit e auditoria (regra em src/lib/client-ip.ts). */
 export async function clientIp() {
-  const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "local";
+  return ipFromHeaders(await headers());
 }

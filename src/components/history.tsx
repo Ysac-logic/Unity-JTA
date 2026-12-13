@@ -5,6 +5,8 @@ import { fDate, fDuration, fTime } from "@/lib/dates";
 import { kg } from "@/lib/labels";
 import { Card, EmptyState, cx } from "./ui";
 
+const MONTH_SHORT = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "America/Sao_Paulo" });
+
 export async function HistoryList({ studentId, hrefBase, limit = 60 }: { studentId: string; hrefBase: string; limit?: number }) {
   const sessions = await db.workoutSession.findMany({ where: { studentId }, orderBy: { finishedAt: "desc" }, take: limit });
   if (sessions.length === 0) return <EmptyState icon={History} title="Nenhum treino registrado" description="Os treinos concluídos aparecem aqui automaticamente." />;
@@ -15,7 +17,7 @@ export async function HistoryList({ studentId, hrefBase, limit = 60 }: { student
           <Link href={`${hrefBase}/${s.id}`} className="group flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-surface p-4 transition-colors hover:border-line-strong">
             <div className="w-14 shrink-0 text-center">
               <p className="font-display text-2xl font-bold leading-none tnum">{fDate(s.finishedAt).slice(0, 2)}</p>
-              <p className="text-xs uppercase text-subtle">{new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "America/Sao_Paulo" }).format(s.finishedAt).replace(".", "")}</p>
+              <p className="text-xs uppercase text-subtle">{MONTH_SHORT.format(s.finishedAt).replace(".", "")}</p>
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{s.workoutName}</p>

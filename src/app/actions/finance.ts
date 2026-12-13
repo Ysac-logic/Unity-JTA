@@ -29,7 +29,8 @@ export async function recordPayment(_: { error?: string; ok?: boolean } | undefi
   const target = await db.invoice.findUnique({ where: { id: invoiceId }, select: { studentId: true } });
   if (!target || !(await canAccessStudent(actor, target.studentId))) return { error: "Você não é o responsável por este aluno." };
 
-  const inv = await registerPayment({ invoiceId, amountCents, paidAt, method, notes: str(fd.get("notes")), recordedById: actor.id });
+  const inv = await registerPayment({ invoiceId, amountCents, paidAt, method, notes: str(fd.get("notes"))?.slice(0, 1000) ?? null, recordedById: actor.id });
+  if (!inv.created) return { error: "Esta mensalidade já foi quitada ou cancelada." };
   const student = await db.student.findUniqueOrThrow({ where: { id: inv.studentId }, include: { user: true } });
   await notifyUser(student.userId, { type: "FINANCE", title: "Pagamento confirmado.", body: `${brl(amountCents)} · ${METHODS[method]} · ${fDate(paidAt)}`, link: "/aluno/financeiro" });
   await logActivity({ actorId: actor.id, action: "payment.create", entityType: "invoice", entityId: inv.id, studentId: inv.studentId, description: `Pagamento de ${student.user.name} (${brl(amountCents)}, ${METHODS[method]}) registrado por ${actor.name}.` });

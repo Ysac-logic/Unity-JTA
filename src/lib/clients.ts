@@ -31,11 +31,13 @@ export async function activePlanNames(tx: Tx = db) {
 }
 
 export async function announceNewClient(studentId: string) {
-  const s = await db.student.findUniqueOrThrow({ where: { id: studentId }, include: { user: { select: { name: true } } } });
-  await db.$transaction(async (tx) => {
-    await bumpRev(tx);
-    await tx.notification.create({ data: { audience: "STAFF", type: "CLIENT", title: `Novo cliente cadastrado: ${s.user.name}.`, link: "/admin/novos-clientes", dedupeKey: `client-new:${studentId}` } });
-  });
+  const s = await db.student.findUniqueOrThrow({ where: { id: studentId }, select: { user: { select: { name: true } } } });
+  // Transação em lote (1 ida ao banco, sem segurar conexão entre comandos) e notificação idempotente.
+  const value = randomUUID();
+  await db.$transaction([
+    db.setting.upsert({ where: { key: REV_KEY }, update: { value }, create: { key: REV_KEY, value } }),
+    db.notification.createMany({ data: [{ audience: "STAFF", type: "CLIENT", title: `Novo cliente cadastrado: ${s.user.name}.`, link: "/admin/novos-clientes", dedupeKey: `client-new:${studentId}` }], skipDuplicates: true }),
+  ]);
 }
 
 export type SaveResult = { ok: boolean; error?: string; errors?: Record<string, string>; status?: FormStatus; progress?: number };

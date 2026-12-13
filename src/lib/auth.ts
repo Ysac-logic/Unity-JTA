@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
@@ -30,12 +31,14 @@ export async function getSession() {
   return verifySession((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
-export async function getCurrentUser() {
+/** Memoizado por requisição (React cache): layout + página + componentes fazem 1 consulta ao banco, não várias.
+ * Server actions que alteram a sessão (troca de senha) rodam em requisição própria, então não leem valor velho. */
+export const getCurrentUser = cache(async () => {
   const s = await getSession();
   if (!s) return null;
   const user = await db.user.findUnique({ where: { id: s.uid }, include: { student: true } });
   return user && user.active && user.tokenVersion === s.tv ? user : null;
-}
+});
 
 export async function requireUser() {
   const user = await getCurrentUser();

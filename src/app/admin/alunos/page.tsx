@@ -6,34 +6,41 @@ import { invoiceStatus } from "@/lib/finance";
 import { fRelative } from "@/lib/dates";
 import { GOALS } from "@/lib/labels";
 import { studentScope } from "@/lib/access";
+import { withLastSession } from "@/lib/stats";
 import { avatarUrl } from "@/lib/clients";
-import { Avatar, ButtonLink, Card, EmptyState, Input, PageHeader, StatusBadge, Tag, cx } from "@/components/ui";
+import { Avatar, ButtonLink, Card, EmptyState, Input, PAGE_SIZE, PageHeader, Pager, StatusBadge, Tag, cx, pageParam } from "@/components/ui";
 
 export const metadata = { title: "Alunos" };
 
-export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
+export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; pagina?: string }> }) {
   const viewer = await requireStaff();
-  const { q = "", status = "ACTIVE" } = await searchParams;
-  const students = await db.student.findMany({
-    where: {
-      AND: [studentScope(viewer)],
-      ...(status !== "ALL" && { status }),
-      ...(q && { user: { OR: [{ name: { contains: q } }, { email: { contains: q } }] } }),
-    },
+  const { q: rawQ = "", status = "ACTIVE", pagina } = await searchParams;
+  const q = rawQ.slice(0, 100);
+  const page = pageParam(pagina);
+  const where = {
+    AND: [studentScope(viewer)],
+    ...(status !== "ALL" && { status }),
+    ...(q && { user: { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }] } }),
+  };
+  // Paginado no banco: a lista completa gerava páginas de 1–2,5 MB e travava o servidor sob carga.
+  const [total, rows] = await Promise.all([db.student.count({ where }), db.student.findMany({
+    where,
     orderBy: { user: { name: "asc" } },
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     include: {
       user: { select: { id: true, name: true, email: true, avatarPath: true } },
-      sessions: { orderBy: { finishedAt: "desc" }, take: 1, select: { finishedAt: true } },
       invoices: { where: { status: "OPEN" }, orderBy: { dueDate: "asc" }, take: 1 },
       _count: { select: { workouts: { where: { active: true } } } },
     },
-  });
+  })]);
 
+  const students = await withLastSession(rows);
   const filters = [["ACTIVE", "Ativos"], ["INACTIVE", "Inativos"], ["ALL", "Todos"]];
 
   return (
     <>
-      <PageHeader eyebrow="Acompanhamento" title="Alunos" description={`${students.length} aluno${students.length === 1 ? "" : "s"} · ${viewer.role === "ADMIN" ? "todos os confirmados" : "seus e ainda sem responsável"}`} actions={<ButtonLink href="/admin/alunos/novo"><Plus aria-hidden className="size-4" /> Cadastrar aluno</ButtonLink>} />
+      <PageHeader eyebrow="Acompanhamento" title="Alunos" description={`${total} aluno${total === 1 ? "" : "s"} · ${viewer.role === "ADMIN" ? "todos os confirmados" : "seus e ainda sem responsável"}`} actions={<ButtonLink href="/admin/alunos/novo"><Plus aria-hidden className="size-4" /> Cadastrar aluno</ButtonLink>} />
 
       <form className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center" role="search">
         <div className="relative flex-1">
@@ -79,6 +86,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           })}
         </Card>
       )}
+      <Pager page={page} total={total} href={(p) => `?${new URLSearchParams({ status, ...(q && { q }), pagina: String(p) })}`} />
     </>
   );
 }
