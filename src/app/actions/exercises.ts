@@ -15,11 +15,11 @@ export async function saveExercise(_: { error?: string } | undefined, fd: FormDa
   const muscleGroup = str(fd.get("muscleGroup"));
   if (!name || !muscleGroup) return { error: "Nome e grupo muscular são obrigatórios." };
   const data = {
-    name,
-    muscleGroup,
-    description: str(fd.get("description")),
-    instructions: str(fd.get("instructions")),
-    notes: str(fd.get("notes")),
+    name: name.slice(0, 120),
+    muscleGroup: muscleGroup.slice(0, 60),
+    description: str(fd.get("description"))?.slice(0, 4000) ?? null,
+    instructions: str(fd.get("instructions"))?.slice(0, 8000) ?? null,
+    notes: str(fd.get("notes"))?.slice(0, 2000) ?? null,
     imageUrl: safeHttpUrl(str(fd.get("imageUrl"))),
     videoUrl: safeHttpUrl(str(fd.get("videoUrl"))),
     gifUrl: safeHttpUrl(str(fd.get("gifUrl"))),
@@ -27,6 +27,7 @@ export async function saveExercise(_: { error?: string } | undefined, fd: FormDa
   for (const f of ["imageUrl", "videoUrl", "gifUrl"] as const) {
     if (str(fd.get(f)) && !data[f]) return { error: "Use apenas links http(s) válidos." };
   }
+  if (id && !(await db.exercise.findUnique({ where: { id }, select: { id: true } }))) return { error: "Exercício não encontrado." };
   const ex = id ? await db.exercise.update({ where: { id }, data }) : await db.exercise.create({ data });
   await logActivity({
     actorId: actor.id,
