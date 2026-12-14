@@ -11,6 +11,7 @@ const dafoe = Mr_Dafoe({ subsets: ["latin"], weight: "400", variable: "--font-da
 export const metadata: Metadata = {
   title: { default: "LOW UNITY JTA", template: "%s · LOW UNITY JTA" },
   description: "Plataforma oficial de consultoria fitness LOW UNITY JTA.",
+  other: { google: "notranslate" },
 };
 
 export const viewport: Viewport = {
@@ -22,7 +23,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${inter.variable} ${anton.variable} ${montserrat.variable} ${playfair.variable} ${dafoe.variable}`}>
+    <html lang="pt-BR" translate="no" className={`${inter.variable} ${anton.variable} ${montserrat.variable} ${playfair.variable} ${dafoe.variable}`}>
       <body className="min-h-dvh">{children}</body>
     </html>
   );
